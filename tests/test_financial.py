@@ -63,7 +63,11 @@ def sample_payments():
         "previous_recoveries": np.random.randint(0, 3, n),
         "hours_since_failure": np.random.uniform(0, 48, n),
         "customer_fatigue": np.random.uniform(0, 3, n),
-        "potential_outcome_0": np.random.binomial(1, 0.2, n),
+        "potential_outcome_prob_0": np.full(n, 0.20),
+        "potential_outcome_prob_1": np.full(n, 0.45),
+        "potential_outcome_prob_2": np.full(n, 0.40),
+        "potential_outcome_prob_3": np.full(n, 0.35),
+        "potential_outcome_0": np.random.binomial(1, 0.20, n),
         "potential_outcome_1": np.random.binomial(1, 0.45, n),
         "potential_outcome_2": np.random.binomial(1, 0.40, n),
         "potential_outcome_3": np.random.binomial(1, 0.35, n),
@@ -295,6 +299,18 @@ class TestMonteCarlo:
         result = sim.simulate_policy(MagicMock(), actions, probs, amounts, costs)
         assert np.isclose(result["mean_net_revenue"], 50000, atol=1)
 
+    def test_intermediate_probabilities_produce_uncertainty(self):
+        """Probabilities between zero and one must yield a non-degenerate distribution."""
+        n = 200
+        probs = np.full(n, 0.5)
+        amounts = np.full(n, 1000.0)
+        costs = np.zeros(n)
+        actions = np.zeros(n, dtype=int)
+        sim = MonteCarloSimulator(n_simulations=250, random_seed=7)
+        result = sim.simulate_policy(MagicMock(), actions, probs, amounts, costs)
+        assert result["std_net_revenue"] > 0
+        assert result["p95"] > result["p5"]
+
     def test_cost_deducted(self):
         n = 100
         probs = np.ones(n)
@@ -378,7 +394,9 @@ class TestLeakage:
         clean_cols = [c for c in sample_decision_table.columns
                       if c not in {"recovered", "recovery_time_hours", "revenue_recovered",
                                     "potential_outcome_0", "potential_outcome_1",
-                                    "potential_outcome_2", "potential_outcome_3"}]
+                                    "potential_outcome_2", "potential_outcome_3",
+                                    "potential_outcome_prob_0", "potential_outcome_prob_1",
+                                    "potential_outcome_prob_2", "potential_outcome_prob_3"}]
         clean_dt = sample_decision_table[clean_cols]
         audit = audit_financial_leakage(sample_payments, clean_dt)
         assert audit["pass"]
@@ -494,6 +512,73 @@ class TestFinancialEvaluator:
             sample_payments, sample_decision_table,
         )
         assert policies["always_retry"]["total_cost"] > policies["do_nothing"]["total_cost"]
+
+    def test_expected_net_value_subtracts_costs(self, evaluator):
+        """100 x ₹1,000 at 50% recovery less ₹10 per action = ₹49,000."""
+        n = 100
+        df = pd.DataFrame({
+            "amount": np.full(n, 1000.0),
+            **{f"potential_outcome_prob_{a}": np.full(n, 0.5) for a in range(4)},
+            **{f"potential_outcome_{a}": np.zeros(n, dtype=int) for a in range(4)},
+        })
+        dt = pd.DataFrame({"recommended_action": np.ones(n, dtype=int)})
+        result = evaluator.evaluate_policy(
+            df, dt, action_costs={0: 0.0, 1: 10.0, 2: 10.0, 3: 10.0}
+        )
+        assert result["expected_gross_revenue"] == 50000.0
+        assert result["total_intervention_cost"] == 1000.0
+        assert result["net_revenue"] == 49000.0
+
+    def test_oracle_accounts_for_intervention_cost(self, evaluator):
+        """Oracle selects control when treatment uplift cannot cover its cost."""
+        df = pd.DataFrame({
+            "amount": [100.0],
+            "potential_outcome_prob_0": [0.50],
+            "potential_outcome_prob_1": [0.55],
+            "potential_outcome_prob_2": [0.52],
+            "potential_outcome_prob_3": [0.51],
+            **{f"potential_outcome_{a}": [0] for a in range(4)},
+        })
+        dt = pd.DataFrame({
+            "control_prob": [0.50], "retry_prob": [0.55],
+            "reminder_prob": [0.52], "alternative_method_prob": [0.51],
+            "recommended_action": [1],
+        })
+        result = evaluator.evaluate_comparison_policies(
+            df, dt, action_costs={0: 0.0, 1: 10.0, 2: 10.0, 3: 10.0}
+        )
+        assert result["oracle"]["actions"].tolist() == [0]
+        assert result["oracle"]["net_revenue"] == 50.0
+
+    def test_scenario_costs_recompute_recoverytwin_value(self, evaluator):
+        """Scenario cost changes must override stale recommended_value values."""
+        df = pd.DataFrame({
+            "amount": [1000.0],
+            "potential_outcome_prob_0": [0.20],
+            "potential_outcome_prob_1": [0.80],
+            "potential_outcome_prob_2": [0.50],
+            "potential_outcome_prob_3": [0.40],
+            **{f"potential_outcome_{a}": [0] for a in range(4)},
+        })
+        dt = pd.DataFrame({
+            "recommended_action": [1], "recommended_value": [799.5],
+            "control_prob": [0.2], "retry_prob": [0.8],
+            "reminder_prob": [0.5], "alternative_method_prob": [0.4],
+        })
+        result = evaluator.evaluate_comparison_policies(
+            df, dt, action_costs={0: 0.0, 1: 100.0, 2: 1.0, 3: 2.5}
+        )
+        assert result["recoverytwin"]["net_revenue"] == 700.0
+
+    def test_missing_probability_columns_fail_clearly(self, evaluator):
+        df = pd.DataFrame({
+            "amount": [100.0],
+            **{f"potential_outcome_{a}": [1] for a in range(4)},
+        })
+        with pytest.raises(ValueError, match="Regenerate the synthetic dataset"):
+            evaluator.evaluate_comparison_policies(
+                df, pd.DataFrame({"recommended_action": [0]})
+            )
 
 
 # ============================================================
