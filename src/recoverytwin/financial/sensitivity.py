@@ -88,7 +88,6 @@ def degradation_sensitivity(
         policies = evaluator.evaluate_comparison_policies(
             df, decision_table,
             degradation_factor=deg,
-            treatment_effect_multiplier=1.0 - deg,
         )
 
         results.append({
