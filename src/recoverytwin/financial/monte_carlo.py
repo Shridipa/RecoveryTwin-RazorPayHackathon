@@ -86,6 +86,10 @@ class MonteCarloSimulator:
             raise ValueError("Amounts and intervention costs must be non-negative.")
         if n == 0:
             raise ValueError("Cannot simulate an empty payment batch.")
+        if not np.isin(actions, [0, 1, 2, 3]).all():
+            raise ValueError("actions must contain only action IDs 0, 1, 2, or 3.")
+        if amount_noise_std < 0:
+            raise ValueError("amount_noise_std must be non-negative.")
         results = {
             "total_revenue": np.zeros(self.n_simulations),
             "total_cost": np.zeros(self.n_simulations),
@@ -183,6 +187,8 @@ class MonteCarloSimulator:
             policy_actions["recoverytwin"] = np.zeros(n, dtype=int)
 
         cost_vector = np.asarray([action_costs.get(a, 0.0) for a in range(4)], dtype=float)
+        if not np.isfinite(cost_vector).all() or (cost_vector < 0).any():
+            raise ValueError("action_costs must be finite and non-negative.")
         policy_actions["oracle"] = np.argmax(
             potential_probs * amounts[:, None] - cost_vector[None, :], axis=1
         )
