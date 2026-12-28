@@ -67,6 +67,25 @@ class MonteCarloSimulator:
         Dict with distributions and summary statistics
         """
         n = len(actions)
+        actions = np.asarray(actions, dtype=int)
+        recovery_probs = np.asarray(recovery_probs, dtype=float)
+        amounts = np.asarray(amounts, dtype=float)
+        intervention_costs = np.asarray(intervention_costs, dtype=float)
+        for name, values in {
+            "recovery_probs": recovery_probs,
+            "amounts": amounts,
+            "intervention_costs": intervention_costs,
+        }.items():
+            if values.shape != (n,):
+                raise ValueError(f"{name} must have shape ({n},).")
+            if not np.isfinite(values).all():
+                raise ValueError(f"{name} must contain only finite values.")
+        if ((recovery_probs < 0) | (recovery_probs > 1)).any():
+            raise ValueError("recovery_probs must be within [0, 1].")
+        if (amounts < 0).any() or (intervention_costs < 0).any():
+            raise ValueError("Amounts and intervention costs must be non-negative.")
+        if n == 0:
+            raise ValueError("Cannot simulate an empty payment batch.")
         results = {
             "total_revenue": np.zeros(self.n_simulations),
             "total_cost": np.zeros(self.n_simulations),
@@ -123,7 +142,7 @@ class MonteCarloSimulator:
         self,
         df: pd.DataFrame,
         decision_table: pd.DataFrame,
-        true_po: np.ndarray,
+        potential_probs: np.ndarray,
         action_costs: Dict[int, float],
         amount_noise_std: float = 0.05,
     ) -> Dict[str, Any]:
@@ -131,7 +150,14 @@ class MonteCarloSimulator:
         Run Monte Carlo for multiple policies and compare.
         """
         n = len(df)
-        amounts = df["amount"].values
+        amounts = df["amount"].to_numpy(dtype=float)
+        potential_probs = np.asarray(potential_probs, dtype=float)
+        if potential_probs.shape != (n, 4):
+            raise ValueError(f"potential_probs must have shape ({n}, 4).")
+        if not np.isfinite(potential_probs).all() or ((potential_probs < 0) | (potential_probs > 1)).any():
+            raise ValueError("potential_probs must contain finite values in [0, 1].")
+        if len(decision_table) != n:
+            raise ValueError("df and decision_table must contain the same number of rows.")
 
         results = {}
         policy_actions = {
@@ -152,13 +178,20 @@ class MonteCarloSimulator:
 
         # RecoveryTwin
         if "recommended_action" in decision_table.columns:
-            policy_actions["recoverytwin"] = decision_table["recommended_action"].values
+            policy_actions["recoverytwin"] = decision_table["recommended_action"].to_numpy(dtype=int)
         else:
             policy_actions["recoverytwin"] = np.zeros(n, dtype=int)
 
+        cost_vector = np.asarray([action_costs.get(a, 0.0) for a in range(4)], dtype=float)
+        policy_actions["oracle"] = np.argmax(
+            potential_probs * amounts[:, None] - cost_vector[None, :], axis=1
+        )
+
         for pol_name, actions in policy_actions.items():
-            # Get recovery probs and costs for this policy
-            probs = np.array([true_po[i, int(actions[i])] for i in range(n)])
+            if actions.shape != (n,) or not np.isin(actions, [0, 1, 2, 3]).all():
+                raise ValueError(f"Invalid action vector for policy {pol_name}.")
+            # Sample from the selected action's recovery probability.
+            probs = potential_probs[np.arange(n), actions]
             costs_arr = np.array([action_costs.get(int(actions[i]), 0) for i in range(n)])
 
             results[pol_name] = self.simulate_policy(
