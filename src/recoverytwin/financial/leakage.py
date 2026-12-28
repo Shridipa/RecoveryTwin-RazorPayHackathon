@@ -22,6 +22,10 @@ BLOCKED_DECISION_FEATURES = {
     "potential_outcome_1",
     "potential_outcome_2",
     "potential_outcome_3",
+    "potential_outcome_prob_0",
+    "potential_outcome_prob_1",
+    "potential_outcome_prob_2",
+    "potential_outcome_prob_3",
 
     # True best action (oracle)
     "true_best_intervention",
