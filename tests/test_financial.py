@@ -408,6 +408,13 @@ class TestLeakage:
         audit = audit_financial_leakage(sample_payments, dt)
         assert not audit["pass"]
 
+    def test_leaked_potential_probability_detected(self, sample_payments, sample_decision_table):
+        """Ground-truth probability columns must never enter decision inputs."""
+        dt = sample_decision_table.copy()
+        dt["potential_outcome_prob_1"] = 0.45
+        audit = audit_financial_leakage(sample_payments, dt)
+        assert not audit["pass"]
+
     def test_leaked_recovered_detected(self, sample_payments, sample_decision_table):
         """If 'recovered' is in decision table, audit should fail."""
         dt = sample_decision_table.copy()
@@ -428,6 +435,7 @@ class TestLeakage:
         assert "recovered" in BLOCKED_DECISION_FEATURES
         assert "recovery_time_hours" in BLOCKED_DECISION_FEATURES
         assert "potential_outcome_0" in BLOCKED_DECISION_FEATURES
+        assert "potential_outcome_prob_0" in BLOCKED_DECISION_FEATURES
 
     def test_allowed_features_list(self):
         """Known features should be in allowed list."""
