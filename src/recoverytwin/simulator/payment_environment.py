@@ -327,7 +327,7 @@ class PaymentEnvironment:
 
     def _compute_treatment_effect(
         self, df: pd.DataFrame, treatment: np.ndarray, severity: np.ndarray
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Compute heterogeneous treatment effects.
 
