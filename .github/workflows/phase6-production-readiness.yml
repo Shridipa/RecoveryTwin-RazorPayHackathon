@@ -6,6 +6,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "tests/test_production_readiness.py"
+      - "tests/test_backend.py"
       - "requirements.txt"
       - "Dockerfile"
       - ".dockerignore"
