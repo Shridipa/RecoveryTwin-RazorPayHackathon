@@ -9,12 +9,6 @@ on:
       - "README.md"
       - "requirements.txt"
       - ".github/workflows/phase4-experiment-lab.yml"
-      - "backend/**"
-      - "tests/test_production_readiness.py"
-      - "Dockerfile"
-      - ".dockerignore"
-      - ".env.example"
-      - ".github/workflows/phase6-production-readiness.yml"
 jobs:
   experiment-lab:
     runs-on: ubuntu-latest
@@ -42,22 +36,3 @@ jobs:
           path: reports/phase9/
           if-no-files-found: warn
           retention-days: 14
-
-  production-readiness:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-      - name: Install dependencies
-        run: python -m pip install --upgrade pip && pip install -r requirements.txt
-      - name: Generate validated synthetic data and reports
-        run: python scripts/generate_dataset.py
-      - name: Run Phase 6 security and API tests
-        run: pytest -q tests/test_production_readiness.py
-      - name: Run complete repository test suite
-        run: pytest -q
-      - name: Build production container
-        run: docker build -t recoverytwin-api:phase6 .
