@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
       - "tests/test_production_readiness.py"
       - "requirements.txt"
       - "Dockerfile"
@@ -29,5 +30,8 @@ jobs:
         run: pytest -q tests/test_production_readiness.py
       - name: Run complete repository test suite
         run: pytest -q
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
       - name: Build production container
         run: docker build -t recoverytwin-api:phase6 .
