@@ -240,6 +240,50 @@ class TestPolicyFilter:
         assert eligible
 
 
+ 
+    def test_cooldown_is_enforced_in_hours(self):
+        pf = PolicyFilter(load_policy_config())
+        blocked, reason = pf.check_eligibility(
+            action=1, attempt_count=1, previous_failures=0,
+            customer_fatigue=0.0, hours_since_failure=23.99, amount=100.0,
+        )
+        assert not blocked
+        assert "Cooldown active" in reason
+        allowed, _ = pf.check_eligibility(
+            action=1, attempt_count=1, previous_failures=0,
+            customer_fatigue=0.0, hours_since_failure=24.0, amount=100.0,
+        )
+        assert allowed
+
+    def test_opt_out_blocks_customer_messaging_actions(self):
+        pf = PolicyFilter(load_policy_config())
+        for action in (2, 3):
+            eligible, reason = pf.check_eligibility(
+                action=action, attempt_count=1, previous_failures=0,
+                customer_fatigue=0.0, hours_since_failure=48.0,
+                amount=100.0, communication_opt_out=True,
+            )
+            assert not eligible
+            assert "opt-out" in reason.lower()
+
+    def test_opt_out_does_not_block_automated_retry(self):
+        pf = PolicyFilter(load_policy_config())
+        eligible, _ = pf.check_eligibility(
+            action=1, attempt_count=1, previous_failures=0,
+            customer_fatigue=0.0, hours_since_failure=48.0,
+            amount=100.0, communication_opt_out=True,
+        )
+        assert eligible
+
+    def test_transaction_amount_bounds(self):
+        pf = PolicyFilter(load_policy_config())
+        eligible, reason = pf.check_eligibility(
+            action=1, attempt_count=1, previous_failures=0,
+            customer_fatigue=0.0, hours_since_failure=48.0, amount=0.5,
+        )
+        assert not eligible
+        assert "outside permitted range" in reason
+
 class TestActionSelection:
     def test_selects_action(self, engine, test_data, mock_predict_fn):
         """Must select an action for each payment."""
@@ -247,6 +291,37 @@ class TestActionSelection:
         assert "recommended_action" in dt.columns
         assert len(dt) == len(test_data)
         assert all(0 <= a <= 3 for a in dt["recommended_action"].values)
+
+ 
+    def test_select_actions_uses_time_adjusted_value(self, engine, test_data):
+        one = test_data.head(1).copy()
+        one["hours_since_failure"] = 48.0
+        def predict(df, action):
+            return np.array([{0: 0.20, 1: 0.80, 2: 0.30, 3: 0.30}[action]] * len(df))
+        survival = {1: {"median_hours": 96.0}, 2: {"median_hours": 24.0}, 3: {"median_hours": 24.0}}
+        dt = engine.build_decision_table(one, predict, survival_probs=survival)
+        expected = dt["control_expected_value"].iloc[0] + dt["retry_net_incremental"].iloc[0] * time_discount_exponential(96.0, 24.0)
+        assert dt["retry_time_adjusted_value"].iloc[0] == pytest.approx(expected)
+        assert dt["recommended_action"].iloc[0] != 1
+
+    def test_opt_out_is_applied_in_decision_table(self, engine, test_data):
+        one = test_data.head(1).copy()
+        one["hours_since_failure"] = 48.0
+        one["communication_opt_out"] = True
+        def predict(df, action):
+            return np.array([{0: 0.1, 1: 0.2, 2: 0.99, 3: 0.98}[action]] * len(df))
+        dt = engine.build_decision_table(one, predict)
+        assert not bool(dt["reminder_eligible"].iloc[0])
+        assert not bool(dt["alternative_method_eligible"].iloc[0])
+        assert dt["recommended_action"].iloc[0] != 2
+        assert dt["recommended_action"].iloc[0] != 3
+
+    def test_invalid_prediction_probabilities_fail_fast(self, engine, test_data):
+        one = test_data.head(2)
+        def bad_predict(df, action):
+            return np.full(len(df), 1.2)
+        with pytest.raises(ValueError, match="finite probability"):
+            engine.generate_counterfactual_table(one, bad_predict)
 
     def test_control_fallback(self, engine, test_data, mock_predict_fn):
         """Must be able to select control (do nothing)."""
@@ -283,7 +358,7 @@ class TestOracleEvaluation:
         oracle = evaluate_oracle(test_data, dt, DEFAULT_COSTS)
 
         do_nothing_val = oracle["policies"]["do_nothing"]["value"]
-        expected = (test_data["potential_outcome_0"].values * test_data["amount"].values).sum()
+        expected = (test_data["potential_outcome_prob_0"].values * test_data["amount"].values).sum()
         assert abs(do_nothing_val - expected) < 0.01
 
 
