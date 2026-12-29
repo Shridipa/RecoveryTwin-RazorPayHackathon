@@ -28,7 +28,7 @@ def client():
 BLOCKED_FIELDS = {
     "recovered", "recovery_time_hours", "revenue_recovered",
     "intervention_cost", "potential_outcome_0", "potential_outcome_1",
-    "potential_outcome_2", "potential_outcome_3", "true_best_intervention",
+    "potential_outcome_2", "potential_outcome_3",\n    "potential_outcome_prob_0", "potential_outcome_prob_1",\n    "potential_outcome_prob_2", "potential_outcome_prob_3", "true_best_intervention",
     "propensity_0", "propensity_1", "propensity_2", "propensity_3",
 }
 
