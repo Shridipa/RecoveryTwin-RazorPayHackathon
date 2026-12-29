@@ -1,0 +1,35 @@
+name: Phase 6 Production Readiness
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "tests/test_production_readiness.py"
+      - "requirements.txt"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".env.example"
+      - "README.md"
+      - ".github/workflows/phase6-production-readiness.yml"
+
+jobs:
+  production-readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Generate validated synthetic data and reports
+        run: python scripts/generate_dataset.py
+      - name: Run Phase 6 security and API tests
+        run: pytest -q tests/test_production_readiness.py
+      - name: Run complete repository test suite
+        run: pytest -q
+      - name: Verify API imports and health routes
+        run: python -c "from backend.app.main import app; paths={r.path for r in app.routes}; assert '/api/health/live' in paths and '/api/health/ready' in paths; print('API route registration OK')"
+      - name: Build production container
+        run: docker build -t recoverytwin-api:phase6 .
