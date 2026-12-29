@@ -46,7 +46,9 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
           "observed_recovery_rate":float(a.recovered.mean()) if len(a) else None,
           "mean_amount":float(a.amount.mean()) if len(a) else None,
           "median_amount":float(a.amount.median()) if len(a) else None,
-          "mean_cost":float(a.intervention_cost.mean()) if len(a) and "intervention_cost" in a else None}
+          "mean_cost":float(a.intervention_cost.mean()) if len(a) and "intervention_cost" in a else None,
+          "mean_assigned_potential_probability":float(a[f"potential_outcome_prob_{t}"].mean()) if len(a) and f"potential_outcome_prob_{t}" in a else None,
+          "observed_minus_expected_recovery":float(a.recovered.mean()-a[f"potential_outcome_prob_{t}"].mean()) if len(a) and f"potential_outcome_prob_{t}" in a else None}
     warnings=[]
     propensity={}
     if set(PROPS).issubset(d.columns):
