@@ -11,6 +11,8 @@ on:
       - "scripts/train_causal_models.py"
       - "tests/test_phase2_causal_eda.py"
       - "tests/test_splitter.py"
+      - "tests/test_backend.py"
+      - "requirements.txt"
       - ".github/workflows/phase2-causal-eda.yml"
 jobs:
   causal-eda:
