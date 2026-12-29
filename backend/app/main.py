@@ -81,7 +81,7 @@ async def security_and_request_middleware(request: Request, call_next):
 
     path = request.url.path
     public_health_paths = {"/api/health", "/api/health/live", "/api/health/ready"}
-    if path.startswith("/api/") and path not in public_health_paths and settings.API_KEY:
+    if request.method != "OPTIONS" and path.startswith("/api/") and path not in public_health_paths and settings.API_KEY:
         supplied = request.headers.get("x-api-key")
         if not api_key_matches(supplied, settings.API_KEY):
             response = JSONResponse(
