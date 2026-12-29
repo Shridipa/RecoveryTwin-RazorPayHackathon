@@ -92,7 +92,13 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig,ax=plt.subplots(figsize=(10,4)); miss[miss>0].head(25).sort_values().plot(kind="barh",ax=ax)
+    fig,ax=plt.subplots(figsize=(10,4))
+    missing_nonzero=miss[miss>0].head(25).sort_values()
+    if len(missing_nonzero):
+        missing_nonzero.plot(kind="barh",ax=ax)
+    else:
+        ax.text(.5,.5,"No missing values detected",ha="center",va="center",transform=ax.transAxes)
+        ax.set_yticks([])
     ax.set_title("Missing values by column"); ax.set_xlabel("Rows"); fig.tight_layout()
     fig.savefig(out/"missingness.png",dpi=140); plt.close(fig)
     fig,ax=plt.subplots(figsize=(8,4)); d.intervention.value_counts().reindex(range(4),fill_value=0).plot(kind="bar",ax=ax)
