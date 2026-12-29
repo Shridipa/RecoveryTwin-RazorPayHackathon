@@ -177,7 +177,8 @@ def main():
     # PART 5: LEADERBOARD
     # ================================================================
     print("=" * 60)
-    print("PART 5: CAUSAL MODEL LEADERBOARD (Test Set)")
+    print("PART 5: VALIDATED BASELINE LEADERBOARD (Test Set)")
+    print("X-/R-Learner outputs remain exploratory and are excluded from model selection pending cross-fitting and multi-arm validation.")
     print("=" * 60)
     
     all_evals = {
@@ -193,7 +194,7 @@ def main():
     best_policy_val = -999
     best_model = None
     
-    for name, ev in all_evals.items():
+    for name, ev in {'s_learner': s_eval, 't_learner': t_eval}.items():
         # Average ATE error across treatments
         ate_errors = [ev['ate_evaluation'][f'treatment_{t}']['ate_error'] 
                       for t in range(1, 4) if f'treatment_{t}' in ev['ate_evaluation']]
