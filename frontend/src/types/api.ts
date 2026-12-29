@@ -1,16 +1,18 @@
 export interface Overview {
   total_payments: number;
   at_risk_revenue: number;
-  expected_recovery: number;
-  incremental_recovery: number;
-  recovery_rate: number;
-  intervention_rate: number;
-  policy_regret: number;
-  robustness_vs_baseline: number;
-  robustness_vs_max_prob: number;
-  oracle_revenue: number;
-  do_nothing_revenue: number;
-  max_probability_revenue: number;
+  expected_recovery: number | null;
+  incremental_recovery: number | null;
+  recovery_rate: number | null;
+  intervention_rate: number | null;
+  policy_regret: number | null;
+  robustness_vs_baseline: number | null;
+  robustness_vs_max_prob: number | null;
+  oracle_revenue: number | null;
+  do_nothing_revenue: number | null;
+  max_probability_revenue: number | null;
+  data_mode?: string;
+  metrics_note?: string;
 }
 
 export interface Policy {
