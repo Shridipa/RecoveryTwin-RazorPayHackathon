@@ -68,3 +68,33 @@ def test_nonproduction_does_not_require_deployment_secrets():
             MAX_REQUEST_BYTES=1048576,
         )
     )
+
+def test_data_service_requires_artifacts_unless_demo_mode_is_explicit(tmp_path, monkeypatch):
+    from backend.app.config import settings
+    from backend.app.services.data_service import DataService
+
+    path_names = [
+        "TEST_DATA", "TRAIN_DATA", "PHASE7_REPORT", "PHASE8_REPORT",
+        "PHASE3_REPORT", "PHASE5_SUMMARY", "PHASE6_SUMMARY",
+        "PHASE7_PREDICTIONS",
+    ]
+    for name in path_names:
+        monkeypatch.setattr(settings, name, tmp_path / name.lower())
+    monkeypatch.setattr(settings, "DEMO_MODE", False)
+
+    service = DataService()
+    with pytest.raises(RuntimeError, match="Required RecoveryTwin data artifacts are missing"):
+        service.load()
+    assert not service.is_loaded
+
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
+    preview = DataService()
+    preview.load()
+    assert preview.is_loaded
+    assert preview.demo_mode
+    overview = preview.get_overview()
+    assert overview["data_mode"] == "synthetic_demo"
+    assert overview["expected_recovery"] is None
+    assert overview["policy_regret"] is None
+    assert preview.get_policies() == []
+    assert preview.get_model_metrics()["predictive"] == {}
