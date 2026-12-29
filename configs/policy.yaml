@@ -31,3 +31,7 @@ financial:
   currency: "INR"
   min_transaction_amount: 1.0
   max_transaction_amount: 500000.0
+  min_incremental_value: 0.0
+  time_discount:
+    enabled: true
+    half_life_hours: 24.0
