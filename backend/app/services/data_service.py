@@ -94,7 +94,7 @@ class DataService:
         self._demo_mode = False
 
     def load(self):
-        """Load all data. Called once at startup. Falls back to demo mode if files missing."""
+        """Load artifacts; use generated preview rows only when DEMO_MODE is explicit."""
         if self._loaded:
             return
 
