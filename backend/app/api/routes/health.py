@@ -26,10 +26,11 @@ async def readiness(response: Response):
     if not ready:
         response.status_code = 503
     return {
-        "status": "ready" if ready else "not_ready",
+        "status": "healthy" if ready else "loading",
         "service": "RecoveryTwin API",
         "version": "1.1.0",
         "ready": ready,
+        "models_loaded": ready,
         "data_mode": "demo" if data_service.demo_mode else "dataset" if ready else "unloaded",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
