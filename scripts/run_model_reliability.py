@@ -10,7 +10,7 @@ def main():
     paths=[root/"train.parquet",root/"validation.parquet",root/"test.parquet"]
     missing=[str(p) for p in paths if not p.exists()]
     if missing: raise SystemExit(f"Missing temporal split files: {missing}. Run scripts/generate_dataset.py first.")
-    report=run_reliability_audit(*(pd.read_parquet(p) for p in paths),bootstrap_replicates=12,seed=42)
+    report=run_reliability_audit(*(pd.read_parquet(p) for p in paths),bootstrap_replicates=100,seed=42)
     write_report(report)
     print(f"Selected by validation Brier: {report['selected_model_by_validation']}")
     print(f"Training bootstrap refits: {report['metadata']['bootstrap_replicates_completed']}")
