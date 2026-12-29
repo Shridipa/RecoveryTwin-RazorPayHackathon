@@ -37,6 +37,8 @@ def leakage_audit(df: pd.DataFrame, decision_table: pd.DataFrame) -> dict:
         "true_best_intervention",
         "potential_outcome_0", "potential_outcome_1",
         "potential_outcome_2", "potential_outcome_3",
+        "potential_outcome_prob_0", "potential_outcome_prob_1",
+        "potential_outcome_prob_2", "potential_outcome_prob_3",
         "propensity_0", "propensity_1", "propensity_2", "propensity_3",
     ]
 
