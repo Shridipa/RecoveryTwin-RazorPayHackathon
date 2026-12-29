@@ -152,7 +152,21 @@ def _simulator_check(df,p):
             "interpretation":"Synthetic conditional-probability truth; distinct from calibration against sampled binary outcomes."}
 
 
-def run_reliability_audit(train,validation,test,bootstrap_replicates=12,seed=42):
+def _bootstrap_indices(frame, rng):
+    """Resample merchant clusters where available, otherwise customers, then payment rows."""
+    cluster = "merchant_id" if "merchant_id" in frame.columns else (
+        "customer_id" if "customer_id" in frame.columns else None
+    )
+    if cluster is None:
+        return rng.integers(0, len(frame), size=len(frame)), "payment_row"
+    groups = frame.groupby(cluster, dropna=False).indices
+    keys = list(groups)
+    sampled = rng.integers(0, len(keys), size=len(keys))
+    indices = np.concatenate([np.asarray(groups[keys[i]], dtype=int) for i in sampled])
+    return indices, f"{cluster}_cluster"
+
+
+def run_reliability_audit(train,validation,test,bootstrap_replicates=100,seed=42):
     for n,f in (("train",train),("validation",validation),("test",test)): _validate(f,n)
     frames=[f.copy() for f in (train,validation,test)]
     for f in frames: f["timestamp"]=pd.to_datetime(f.timestamp,errors="raise")
@@ -178,7 +192,7 @@ def run_reliability_audit(train,validation,test,bootstrap_replicates=12,seed=42)
     selected=min(MODEL_NAMES,key=lambda n:results[n]["validation_raw"]["brier"])
     rng=np.random.default_rng(seed); n=len(train); boot=[]
     for b in range(bootstrap_replicates):
-        idx=rng.integers(0,n,size=n); xb=xt.iloc[idx]; yb=yt[idx]
+        idx,bootstrap_unit=_bootstrap_indices(train,rng); xb=xt.iloc[idx]; yb=yt[idx]
         if np.unique(yb).size<2: continue
         replica=_pipeline(xb,selected,seed+b+1); replica.fit(xb,yb)
         pv=replica.predict_proba(xv)[:,1]; cal=_calibrator(yv,pv)
@@ -212,10 +226,11 @@ def run_reliability_audit(train,validation,test,bootstrap_replicates=12,seed=42)
     return {"metadata":{"data_type":"synthetic simulator","feature_count":len(features),"features":features,
                         "train_rows":len(train),"validation_rows":len(validation),"test_rows":len(test),
                         "bootstrap_replicates_requested":bootstrap_replicates,"bootstrap_replicates_completed":len(boot),
+                        "bootstrap_unit":bootstrap_unit,
                         "selection_rule":"lowest validation raw Brier; test not used for selection",
                         "calibration":"sigmoid fitted on validation predictions only"},
             "model_comparison":results,"selected_model_by_validation":selected,
-            "training_uncertainty":{"method":"row bootstrap of training set; refit preprocessing, model and validation calibrator",
+            "training_uncertainty":{"method":f"cluster bootstrap of training set ({bootstrap_unit}); refit preprocessing, model and validation calibrator",
                                     "metrics":uncertainty},
             "rolling_temporal_validation":folds,
             "subgroup_reliability":subgroup_reliability(test,best_prob),
