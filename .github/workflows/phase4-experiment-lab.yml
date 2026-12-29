@@ -36,3 +36,30 @@ jobs:
           path: reports/phase9/
           if-no-files-found: warn
           retention-days: 14
+
+  model-reliability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Generate validated synthetic data and temporal splits
+        run: python scripts/generate_dataset.py
+      - name: Run focused reliability tests
+        run: pytest -q tests/test_model_reliability.py
+      - name: Run complete test suite
+        run: pytest -q
+      - name: Run end-to-end reliability audit
+        run: python scripts/run_model_reliability.py
+      - name: Upload reliability reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recoverytwin-phase5-model-reliability
+          path: reports/phase10/
+          if-no-files-found: warn
+          retention-days: 14
