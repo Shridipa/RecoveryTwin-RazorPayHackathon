@@ -330,7 +330,7 @@ Build from the repository root:
 docker build -t recoverytwin-api .
 ```
 
-The image intentionally excludes `data/`, `reports/`, and model artifacts. Mount validated runtime artifacts into the container; do not bake private payment data or secrets into the image. The container exposes port 8000 and uses `/api/health/live` as its liveness probe. Configure the platform to use `/api/health/ready` for readiness.
+The image uses the smaller `backend/requirements.txt` runtime set rather than installing the full ML research toolchain. It intentionally excludes `data/`, `reports/`, and model artifacts. Mount validated runtime artifacts into the container; do not bake private payment data or secrets into the image. The container exposes port 8000 and uses `/api/health/live` as its liveness probe. Configure the platform to use `/api/health/ready` for readiness.
 
 ### Health endpoints
 
