@@ -1,4 +1,4 @@
-import numpy as np
+import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).parent.parent / 'src'))\nimport numpy as np
 import pandas as pd
 import pytest
 from recoverytwin.causal.evaluation import evaluate_ate,evaluate_policy
