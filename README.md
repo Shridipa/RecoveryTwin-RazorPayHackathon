@@ -290,7 +290,7 @@ Phase 6 adds secure deployment defaults. It does **not** claim that a live payme
 
 ### Local preview
 
-Copy `.env.example` to `.env`, then use the explicitly synthetic local preview:
+Copy `.env.example` to `.env` (real `.env.*` files are git-ignored), then use the explicitly synthetic local preview:
 
 ```bash
 # .env local-only settings
