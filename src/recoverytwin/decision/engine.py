@@ -261,12 +261,19 @@ class DecisionEngine:
         result = df[["payment_id", "amount"]].copy()
         amounts = df["amount"].values
 
-        control_probs = predict_fn(df, 0)
+        if not np.isfinite(amounts).all() or (amounts <= 0).any():
+            raise ValueError("Payment amounts must be finite and strictly positive.")
+
+        control_probs = np.asarray(predict_fn(df, 0), dtype=float)
+        if control_probs.shape != (len(df),) or not np.isfinite(control_probs).all() or ((control_probs < 0) | (control_probs > 1)).any():
+            raise ValueError("predict_fn must return one finite probability in [0, 1] per payment for every action.")
         result["control_prob"] = control_probs
         result["control_expected_value"] = control_probs * amounts
 
         for action in [1, 2, 3]:
-            probs = predict_fn(df, action)
+            probs = np.asarray(predict_fn(df, action), dtype=float)
+            if probs.shape != (len(df),) or not np.isfinite(probs).all() or ((probs < 0) | (probs > 1)).any():
+                raise ValueError("predict_fn must return one finite probability in [0, 1] per payment for every action.")
             action_name = ACTION_NAMES[action]
             cost = self.action_costs.get(action, 0.0)
             result[f"{action_name}_prob"] = probs
@@ -477,22 +484,22 @@ def evaluate_oracle(
     costs = np.array([action_costs.get(a, 0.0) for a in range(4)])
 
     # True recovery outcomes for each action (potential outcomes)
-    true_probs = np.column_stack([
-        df[f"potential_outcome_{a}"].values.astype(float)
-        for a in range(4)
-    ])
+    probability_columns = [f"potential_outcome_prob_{a}" for a in range(4)]
+    missing = [column for column in probability_columns if column not in df.columns]
+    if missing:
+        raise ValueError(
+            "Expected policy evaluation requires simulator probability columns; "
+            f"missing {missing}. Regenerate the synthetic dataset."
+        )
+    true_probs = df[probability_columns].to_numpy(dtype=float)
+    if not np.isfinite(true_probs).all() or ((true_probs < 0) | (true_probs > 1)).any():
+        raise ValueError("Potential-outcome probabilities must be finite and in [0, 1].")
 
-    # True recovery time (when available)
-    true_recovery_time = df["recovery_time_hours"].values
-
-    # True financial value per action:
-    # For recovered payments (potential_outcome=1): revenue = amount, cost = action_cost
-    # For non-recovered: revenue = 0, cost = 0 (no intervention needed if not recovered)
-    # But we simulate: value = potential_outcome * amount - costs[action]
+    # Expected financial value per action uses simulator probabilities.
+    # Intervention costs are incurred whenever an action is selected.
     true_value = np.zeros((n, 4))
     for a in range(4):
-        recovered = true_probs[:, a]  # Binary: 0 or 1
-        true_value[:, a] = recovered * amounts - costs[a]
+        true_value[:, a] = true_probs[:, a] * amounts - costs[a]
 
     # Oracle policy
     oracle_actions = np.argmax(true_value, axis=1)
@@ -633,10 +640,9 @@ def segment_analysis(
 
             # True value
             amounts = seg_df["amount"].values
-            true_po = np.column_stack([
-                seg_df[f"potential_outcome_{a}"].values.astype(float)
-                for a in range(4)
-            ])
+            true_po = seg_df[
+                [f"potential_outcome_prob_{a}" for a in range(4)]
+            ].to_numpy(dtype=float)
 
             # Oracle value
             oracle_actions_seg = oracle_result["oracle_actions"][seg_idx]
