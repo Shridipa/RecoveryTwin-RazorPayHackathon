@@ -11,8 +11,12 @@ class Settings:
     REPORTS_DIR = PROJECT_ROOT / "reports"
     CONFIGS_DIR = PROJECT_ROOT / "configs"
 
-    FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "")  # comma-separated extra origins
+    ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
+    API_KEY = os.getenv("RECOVERYTWIN_API_KEY", "").strip()
+    DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
+    FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").strip().rstrip("/")
+    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "")  # exact comma-separated origins only
+    MAX_REQUEST_BYTES = int(os.getenv("MAX_REQUEST_BYTES", "1048576"))
     HOST = os.getenv("HOST", "0.0.0.0")
     PORT = int(os.getenv("PORT", "8000"))
     DEBUG = os.getenv("DEBUG", "true").lower() == "true"
@@ -38,6 +42,8 @@ class Settings:
         "intervention_cost", "potential_outcome_0", "potential_outcome_1",
         "potential_outcome_2", "potential_outcome_3", "true_best_intervention",
         "propensity_0", "propensity_1", "propensity_2", "propensity_3",
+        "potential_outcome_prob_0", "potential_outcome_prob_1",
+        "potential_outcome_prob_2", "potential_outcome_prob_3",
     }
 
 
