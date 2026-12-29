@@ -30,9 +30,13 @@ def temporal_split(
     """
     ts = pd.to_datetime(df[timestamp_col])
 
-    train = df[ts <= pd.Timestamp(train_end)].copy()
-    val = df[(ts > pd.Timestamp(train_end)) & (ts <= pd.Timestamp(val_end))].copy()
-    test = df[ts > pd.Timestamp(val_end)].copy()
+    # Date-only end values are inclusive calendar days, not midnight instants.
+    train_end_exclusive = pd.Timestamp(train_end).normalize() + pd.Timedelta(days=1)
+    val_end_exclusive = pd.Timestamp(val_end).normalize() + pd.Timedelta(days=1)
+
+    train = df[ts < train_end_exclusive].copy()
+    val = df[(ts >= train_end_exclusive) & (ts < val_end_exclusive)].copy()
+    test = df[ts >= val_end_exclusive].copy()
 
     return train, val, test
 
