@@ -58,3 +58,15 @@ def test_absent_simulator_truth_is_explicit():
     test=test.drop(columns=[f"potential_outcome_prob_{a}" for a in range(4)])
     report=run_reliability_audit(train,val,test,bootstrap_replicates=1)
     assert report["model_comparison"]["logistic_regression"]["test_simulator_probability_check"]["available"] is False
+
+def test_feature_registry_blocks_simulator_truth_globally():
+    from recoverytwin.data.feature_availability import get_model_features, audit_features
+    frame = pd.DataFrame({
+        "amount": [100.0], "intervention": [1],
+        **{f"potential_outcome_prob_{a}": [0.2] for a in range(4)},
+        **{f"propensity_{a}": [0.25] for a in range(4)},
+    })
+    features = get_model_features(frame, include_treatment=True)
+    assert "amount" in features and "intervention" in features
+    assert not any(c.startswith("potential_outcome") or c.startswith("propensity_") for c in features)
+    assert audit_features(frame, include_treatment=True)["n_unknown"] == 0
