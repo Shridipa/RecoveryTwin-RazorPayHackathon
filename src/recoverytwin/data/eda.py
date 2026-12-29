@@ -134,12 +134,31 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
         fig.tight_layout(); fig.savefig(out/"potential_probability_by_action.png",dpi=140); plt.close(fig)
     with open(out/"eda_summary.json","w",encoding="utf-8") as f: json.dump(_clean(report),f,indent=2,allow_nan=False)
     lines=["# RecoveryTwin synthetic-data EDA","",f"- Rows: {len(d):,}",
+      f"- Columns: {len(d.columns)}",
       f"- Duplicate payment IDs: {report['dataset']['duplicate_payment_ids']}",
+      f"- Missing timestamps: {report['dataset']['missing_timestamps']}",
+      f"- Overall observed recovery: {report['observed_recovery_rate']:.2%}",
       f"- Timestamp range: {d.timestamp.min()} to {d.timestamp.max()}","","## Treatment allocation",""]
     for name,s in treatment.items():
-        lines.append(f"- **{name}**: {s['count']:,} ({s['share']:.2%}); observed recovery {s['observed_recovery_rate']:.3f}")
+        expected=s["mean_assigned_potential_probability"]
+        gap=s["observed_minus_expected_recovery"]
+        calibration=(f"; expected={expected:.3f}; observed-expected={gap:+.3f}" if expected is not None else "")
+        lines.append(f"- **{name}**: {s['count']:,} ({s['share']:.2%}); observed recovery {s['observed_recovery_rate']:.3f}{calibration}")
+    if propensity:
+        lines += ["","## Assignment overlap","",
+          f"- Maximum propensity row-sum error: {propensity['row_sum_max_abs_error']:.2e}",
+          f"- Minimum assignment propensity: {min(propensity['min'].values()):.3f}",
+          f"- Maximum assignment propensity: {max(propensity['max'].values()):.3f}"]
+    if potential:
+        lines += ["","## Simulator ground truth",""] + [
+          f"- Mean CATE vs control, treatment {t}: {potential['cate_mean_vs_control'][str(t)]:+.3f}"
+          for t in range(1,4)]
+    if split_stats:
+        lines += ["","## Temporal splits",""] + [
+          f"- **{name}**: {stats_['rows']:,} rows; {stats_['start']} to {stats_['end']}"
+          for name,stats_ in split_stats.items()]
     lines += ["","## Diagnostics",""]+[f"- {w}" for w in warnings]
-    lines += ["","## Largest covariate imbalances",""]+[f"- {x['feature']}: {x['max_abs_standardized_mean_deviation']:.3f}" for x in balance[:20]]
+    lines += ["","## Largest pre-treatment covariate imbalances",""]+[f"- {x['feature']}: {x['max_abs_standardized_mean_deviation']:.3f}" for x in balance[:20]]
     lines += ["","## Generated plots","","- missingness.png","- treatment_distribution.png","- weekly_recovery_rate.png","- potential_probability_by_action.png",
       "","IQR tail flags are exploratory distribution diagnostics, not proof of bad records; zero-inflated and naturally skewed fields can trigger them. Do not drop rows based on these flags alone.", "", "Synthetic data diagnostics only; not evidence of real-world payment performance."]
     (out/"eda_report.md").write_text("\n".join(lines),encoding="utf-8")
