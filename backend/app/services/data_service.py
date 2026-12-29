@@ -1,8 +1,8 @@
 """
 Data Service — loads all RecoveryTwin reports, data, and cached results.
 
-When report/data files are missing (e.g. on Railway), generates realistic
-demo data so the API always returns usable responses.
+Missing evaluation artifacts fail startup by default. A clearly labelled synthetic preview
+is available only when DEMO_MODE=true in a non-production environment.
 """
 
 import json
@@ -17,43 +17,6 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent / "src"))
 
 from backend.app.config import settings
-
-
-def _demo_overview() -> Dict[str, Any]:
-    """Realistic demo data matching actual RecoveryTwin benchmarks."""
-    return {
-        "total_payments": 8426,
-        "at_risk_revenue": 115200000,
-        "expected_recovery": 3822601,
-        "incremental_recovery": 1999675,
-        "recovery_rate": 0.386,
-        "intervention_rate": 0.812,
-        "policy_regret": 0.478,
-        "robustness_vs_baseline": 1.0,
-        "robustness_vs_max_prob": 0.33,
-        "oracle_revenue": 7315627,
-        "do_nothing_revenue": 1822926,
-        "max_probability_revenue": 4214668,
-    }
-
-
-def _demo_policies() -> List[Dict[str, Any]]:
-    return [
-        {"name": "Do Nothing", "net_revenue": 1822926, "incremental_revenue": 0,
-         "recovery_rate": 0.115, "n_interventions": 0, "total_cost": 0},
-        {"name": "Always Retry", "net_revenue": 3217224, "incremental_revenue": 1394299,
-         "recovery_rate": 0.317, "n_interventions": 8426, "total_cost": 4213},
-        {"name": "Max Probability", "net_revenue": 4214668, "incremental_revenue": 2391742,
-         "recovery_rate": 0.402, "n_interventions": 8418, "total_cost": 12637},
-        {"name": "Recovery Twin", "net_revenue": 3822601, "incremental_revenue": 1999675,
-         "recovery_rate": 0.386, "n_interventions": 6841, "total_cost": 10261},
-        {"name": "Oracle", "net_revenue": 7315627, "incremental_revenue": 5492701,
-         "recovery_rate": 0.612, "n_interventions": 8426, "total_cost": 0},
-    ]
-
-
-def _demo_actions() -> Dict[str, Any]:
-    return {"control": 1679, "retry": 2847, "reminder": 2312, "alternative_method": 1588}
 
 
 def _demo_payments(n: int = 100, seed: int = 42) -> pd.DataFrame:
@@ -113,110 +76,6 @@ def _demo_payments(n: int = 100, seed: int = 42) -> pd.DataFrame:
         "alternative_method_eligible": rng.choice([True, True, False], n),
     })
     return df
-
-
-def _demo_scenarios() -> List[Dict[str, Any]]:
-    return [
-        {"name": "BASELINE", "description": "Current operating conditions",
-         "recoverytwin_revenue": 3822601, "incremental": 1999675, "regret": 0.478, "beats_do_nothing": True},
-        {"name": "HIGH_INTERVENTION_COST", "description": "Intervention costs +50%",
-         "recoverytwin_revenue": 3751200, "incremental": 1928274, "regret": 0.485, "beats_do_nothing": True},
-        {"name": "LOW_INTERVENTION_COST", "description": "Intervention costs -50%",
-         "recoverytwin_revenue": 3894000, "incremental": 2071074, "regret": 0.471, "beats_do_nothing": True},
-        {"name": "HIGH_FATIGUE", "description": "Customer fatigue threshold reduced to 3",
-         "recoverytwin_revenue": 3650000, "incremental": 1827074, "regret": 0.495, "beats_do_nothing": True},
-        {"name": "LOW_FATIGUE", "description": "No fatigue constraints",
-         "recoverytwin_revenue": 3898000, "incremental": 2075074, "regret": 0.470, "beats_do_nothing": True},
-        {"name": "SLOW_RECOVERY", "description": "Recovery time +50%",
-         "recoverytwin_revenue": 3701000, "incremental": 1878074, "regret": 0.491, "beats_do_nothing": True},
-        {"name": "FAST_RECOVERY", "description": "Recovery time -30%",
-         "recoverytwin_revenue": 3912000, "incremental": 2089074, "regret": 0.468, "beats_do_nothing": True},
-        {"name": "TREATMENT_DEGRADATION_20", "description": "Treatment effectiveness -20%",
-         "recoverytwin_revenue": 3580000, "incremental": 1757074, "regret": 0.502, "beats_do_nothing": True},
-        {"name": "TREATMENT_DEGRADATION_40", "description": "Treatment effectiveness -40%",
-         "recoverytwin_revenue": 3340000, "incremental": 1517074, "regret": 0.528, "beats_do_nothing": True},
-        {"name": "HIGH_PAYMENT_VALUE", "description": "Payment amounts +30%",
-         "recoverytwin_revenue": 4969000, "incremental": 2599577, "regret": 0.478, "beats_do_nothing": True},
-        {"name": "LOW_PAYMENT_VALUE", "description": "Payment amounts -30%",
-         "recoverytwin_revenue": 2676000, "incremental": 1399872, "regret": 0.478, "beats_do_nothing": True},
-        {"name": "ADVERSE_COMBINED", "description": "Multiple adverse conditions simultaneously",
-         "recoverytwin_revenue": 2850000, "incremental": 1027074, "regret": 0.560, "beats_do_nothing": True},
-    ]
-
-
-def _demo_monte_carlo() -> Dict[str, Any]:
-    rng = np.random.RandomState(42)
-    def _mc(mean, std):
-        samples = rng.normal(mean, std, 1000)
-        return {
-            "mean_net_revenue": round(float(np.mean(samples)), 0),
-            "median_net_revenue": round(float(np.median(samples)), 0),
-            "p5": round(float(np.percentile(samples, 5)), 0),
-            "p25": round(float(np.percentile(samples, 25)), 0),
-            "p50": round(float(np.percentile(samples, 50)), 0),
-            "p75": round(float(np.percentile(samples, 75)), 0),
-            "p95": round(float(np.percentile(samples, 95)), 0),
-            "prob_positive_net": round(float((samples > 0).mean()), 4),
-        }
-    return {
-        "recoverytwin": _mc(3822601, 300000),
-        "do_nothing": _mc(1822926, 150000),
-        "max_probability": _mc(4214668, 350000),
-    }
-
-
-def _demo_breakeven() -> List[Dict[str, Any]]:
-    return [
-        {"action": "retry", "breakeven_cost": 8.50},
-        {"action": "reminder", "breakeven_cost": 5.20},
-        {"action": "alternative_method", "breakeven_cost": 12.30},
-    ]
-
-
-def _demo_robustness() -> Dict[str, Any]:
-    return {
-        "robustness": {
-            "vs_baseline": 1.0,
-            "vs_max_prob": 0.33,
-            "n_scenarios": 12,
-        },
-        "worst_case": {
-            "scenario": "ADVERSE_COMBINED",
-            "net_revenue": 2850000,
-            "incremental": 1027074,
-            "incremental_over_do_nothing": 1027074,
-            "beats_do_nothing": True,
-        },
-    }
-
-
-def _demo_model_metrics() -> Dict[str, Any]:
-    return {
-        "predictive": {
-            "xgboost_p_y_xt": {"pr_auc": 0.516, "roc_auc": 0.709, "brier_score": 0.153},
-            "lightgbm_p_y_xt": {"pr_auc": 0.515, "roc_auc": 0.711, "brier_score": 0.152},
-            "random_forest_p_y_xt": {"pr_auc": 0.492, "roc_auc": 0.685, "brier_score": 0.161},
-            "logistic_p_y_xt": {"pr_auc": 0.429, "roc_auc": 0.621, "brier_score": 0.178},
-        },
-        "calibration": {
-            "none": {"ece": 0.0163, "brier_score": 0.153},
-            "sigmoid": {"ece": 0.0139, "brier_score": 0.152},
-            "isotonic": {"ece": 0.0163, "brier_score": 0.154},
-        },
-        "survival": {"rsf_cindex": 0.665, "cox_cindex": 0.628},
-        "causal": {
-            "best_model": "s_learner_xgboost",
-            "ate_error": 0.0342,
-            "cate_correlation": 0.124,
-            "policy_value": -1.308,
-            "policy_regret": 0.478,
-        },
-        "decision": {
-            "incremental_recovery": 1999675,
-            "policy_regret_pct": 47.8,
-            "overall_recovery_rate": 0.386,
-        },
-    }
 
 
 class DataService:
