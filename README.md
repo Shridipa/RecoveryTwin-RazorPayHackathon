@@ -187,35 +187,35 @@ npm install
 npm run dev
 ```
 
-## Benchmark Results
+## Evaluation and reproducibility
 
-Results from the synthetic evaluation environment on 8,426 unseen test payments:
+**Important:** RecoveryTwin is evaluated on a synthetic payment simulator. It does not
+use Razorpay production data. Historical benchmark figures from earlier versions are
+not current validated results and are intentionally not reproduced here.
 
-| Policy | Net Revenue | vs Do Nothing |
-|--------|------------|---------------|
-| Do Nothing | Rs.18.2L | — |
-| Always Retry | Rs.32.2L | +Rs.14.0L |
-| Max Probability | Rs.42.1L | +Rs.24.0L |
-| **RecoveryTwin** | **Rs.38.2L** | **+Rs.20.0L** |
-| Oracle (theoretical max) | Rs.73.2L | +Rs.54.9L |
+Run the reproducible evaluation pipeline:
 
-### Model performance (temporally held-out test set)
+```bash
+python scripts/generate_dataset.py
+python scripts/run_financial_analysis.py
+python scripts/run_experiment_lab.py
+python -m pytest -q
+```
 
-| Metric | Value |
-|--------|-------|
-| XGBoost PR-AUC | 0.516 |
-| XGBoost ROC-AUC | 0.709 |
-| LightGBM PR-AUC | 0.515 |
-| LightGBM ROC-AUC | 0.711 |
-| Calibration ECE | 0.012 |
-| Survival C-index | 0.665 |
-| Policy Robustness (vs Do Nothing) | 100% of scenarios |
+The Phase 9 Experiment Lab compares Do Nothing, Always Retry, Max Probability,
+RecoveryTwin, and a simulator-oracle upper bound. It reports paired payment-level
+bootstrap intervals for expected net value, incremental value versus Do Nothing,
+and regret versus the oracle. A deterministic factorial stress grid varies recovery
+rates, treatment-effect strength, degradation, and intervention costs.
 
-### Financial stress testing
+Reports are written to `reports/phase9/experiment_lab.md` and
+`reports/phase9/experiment_lab.json`.
 
-- RecoveryTwin outperforms Do Nothing across **all 12 economic scenarios**
-- RecoveryTwin remains profitable even with **50% treatment degradation**
-- Monte Carlo simulation (1,000 iterations) shows **100% probability of positive net revenue**
+**Interpretation:** Bootstrap intervals are conditional on the synthetic simulator,
+the generated payment sample, and the fitted policy. They do not account for
+model-training uncertainty, simulator misspecification, or real-world deployment
+effects. The oracle uses simulator ground-truth probabilities and is not deployable.
+No result should be described as production uplift or actual merchant revenue.
 
 ## Project Structure
 
