@@ -1,0 +1,38 @@
+name: Phase 4 Experiment Lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/recoverytwin/financial/experiment_lab.py"
+      - "scripts/run_experiment_lab.py"
+      - "tests/test_experiment_lab.py"
+      - "README.md"
+      - "requirements.txt"
+      - ".github/workflows/phase4-experiment-lab.yml"
+jobs:
+  experiment-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Generate validated synthetic data and EDA
+        run: python scripts/generate_dataset.py
+      - name: Run Experiment Lab tests
+        run: pytest -q tests/test_experiment_lab.py
+      - name: Run complete test suite
+        run: pytest -q
+      - name: Run Experiment Lab end-to-end
+        run: python scripts/run_experiment_lab.py
+      - name: Upload experiment reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recoverytwin-phase4-experiment-lab
+          path: reports/phase9/
+          if-no-files-found: warn
+          retention-days: 14
