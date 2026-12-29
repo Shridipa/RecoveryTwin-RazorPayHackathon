@@ -38,27 +38,23 @@ def evaluate_policy(cate_estimates:Dict[int,np.ndarray],df:pd.DataFrame,costs:Di
     if not ts: raise ValueError("At least one non-control CATE is required.")
     amount=pd.to_numeric(df.amount,errors="raise").to_numpy(dtype=float)
     if not np.isfinite(amount).all() or (amount<0).any(): raise ValueError("amount must be finite and nonnegative.")
-    costs = costs or {0: 0.0, 1: 0.50, 2: 1.00, 3: 2.50}
-    def action_cost(t):
-        if t == 3 and costs is None:
-            return 2.50 + 0.001 * amount
-        return np.full(n, float(costs.get(t, 0.0)))
-    # Simulator's alternative-method cost includes a 0.1% amount component.
     use_simulator_costs = costs is None
+    costs = costs or {0:0.0,1:0.50,2:1.00,3:2.50}
     def cost_vector(t):
         if t == 3 and use_simulator_costs:
             return 2.50 + 0.001 * amount
-        return np.full(n, float(costs.get(t, 0.0)))
+        return np.full(n,float(costs.get(t,0.0)))
     actions=[0]+ts
     predicted=np.column_stack([np.zeros(n) if t==0 else np.asarray(cate_estimates[t])*amount-cost_vector(t) for t in actions])
     oracle_scores=np.column_stack([np.zeros(n) if t==0 else (p[:,t]-p[:,0])*amount-cost_vector(t) for t in actions])
-    learned=np.asarray(actions)[np.argmax(predicted,axis=1)]; oracle=np.asarray(actions)[np.argmax(oracle_scores,axis=1)]
+    learned=np.asarray(actions)[np.argmax(predicted,axis=1)]
+    oracle=np.asarray(actions)[np.argmax(oracle_scores,axis=1)]
     rng=np.random.RandomState(42); random=rng.choice(actions,size=n)
     def value(chosen):
         chosen=np.asarray(chosen,dtype=int)
-        return float(np.mean(p[np.arange(n),chosen]*amount-np.array([0.0 for a in chosen]) if False else np.array([
-            (2.50 + 0.001 * amount[i]) if int(a) == 3 and use_simulator_costs
-            else float(costs.get(int(a), 0.0)) for i, a in enumerate(chosen)])))
+        costs_arr=np.array([(2.50+0.001*amount[i]) if int(a)==3 and use_simulator_costs
+                            else float(costs.get(int(a),0.0)) for i,a in enumerate(chosen)])
+        return float(np.mean(p[np.arange(n),chosen]*amount-costs_arr))
     ov=value(oracle); lv=value(learned); rv=value(random); cv=value(np.zeros(n,dtype=int)); regret=ov-lv
     return {"value_unit":"expected_currency_units_per_payment","oracle_value":ov,"learned_value":lv,
       "random_value":rv,"control_value":cv,"regret":float(regret),"regret_pct":float(regret/max(abs(ov),1e-8)*100),
