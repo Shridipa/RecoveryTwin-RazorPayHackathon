@@ -29,6 +29,14 @@ export default function OverviewPage() {
         <h2>Recovery Command Center</h2>
         <p>Monitor failed payments and recovery opportunities</p>
       </div>
+      {overview.data_mode === 'synthetic_demo' && (
+        <div className="card" style={{ padding: 14, marginBottom: 18, borderLeft: '4px solid var(--warning)' }}>
+          <strong> Synthetic preview only </strong>
+          <span style={{ color: 'var(--text-secondary)' }}>
+            {overview.metrics_note || 'Illustrative generated rows; no measured recovery or policy evaluation is loaded.'}
+          </span>
+        </div>
+      )}
 
       <div className="metrics-row">
         <div className="metric-card">
@@ -41,13 +49,13 @@ export default function OverviewPage() {
         </div>
         <div className="metric-card accent">
           <div className="label">Expected Recovery</div>
-          <div className="value">{inr(overview.expected_recovery)}</div>
-          <div className="sub">RecoveryTwin policy</div>
+          <div className="value">{overview.expected_recovery == null ? 'Not evaluated' : inr(overview.expected_recovery)}</div>
+          <div className="sub">{overview.expected_recovery == null ? 'No evaluation report loaded' : 'RecoveryTwin policy'}</div>
         </div>
         <div className="metric-card success">
           <div className="label">Recovery Opportunity</div>
-          <div className="value">+{inr(overview.incremental_recovery)}</div>
-          <div className="sub">vs. doing nothing</div>
+          <div className="value">{overview.incremental_recovery == null ? 'Not evaluated' : `+${inr(overview.incremental_recovery)}`}</div>
+          <div className="sub">{overview.incremental_recovery == null ? 'No policy comparison loaded' : 'vs. doing nothing'}</div>
         </div>
       </div>
 
@@ -55,16 +63,18 @@ export default function OverviewPage() {
         <div className="card">
           <div className="card-header"><h3>Policy Comparison</h3></div>
           <div className="card-body">
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={policyData} layout="vertical" margin={{ left: 10, right: 20 }}>
-                <XAxis type="number" tickFormatter={(v: number) => inr(v)} tick={{ fontSize: 10 }} />
-                <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(v: number) => inr(v)} />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]}>
-                  {policyData.map((e, i) => <Cell key={i} fill={e.isRT ? '#2563eb' : ['#94a3b8','#60a5fa','#fbbf24','#a78bfa','#34d399'][i] || '#94a3b8'} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {policyData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={policyData} layout="vertical" margin={{ left: 10, right: 20 }}>
+                  <XAxis type="number" tickFormatter={(v: number) => inr(v)} tick={{ fontSize: 10 }} />
+                  <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(v: number) => inr(v)} />
+                  <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+                    {policyData.map((e, i) => <Cell key={i} fill={e.isRT ? '#2563eb' : ['#94a3b8','#60a5fa','#fbbf24','#a78bfa','#34d399'][i] || '#94a3b8'} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : <p style={{ color: 'var(--text-muted)', padding: 12 }}>Policy comparison is unavailable until an evaluation report is loaded.</p>}
           </div>
         </div>
 
@@ -83,15 +93,15 @@ export default function OverviewPage() {
             <div style={{ display: 'flex', gap: 24, marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-light)' }}>
               <div>
                 <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', fontWeight: 600 }}>Recovery Rate</div>
-                <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{pct(overview.recovery_rate)}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{overview.recovery_rate == null ? '—' : pct(overview.recovery_rate)}</div>
               </div>
               <div>
                 <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', fontWeight: 600 }}>Intervention Rate</div>
-                <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{pct(overview.intervention_rate)}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{overview.intervention_rate == null ? '—' : pct(overview.intervention_rate)}</div>
               </div>
               <div>
                 <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', fontWeight: 600 }}>Policy Robustness</div>
-                <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2, color: 'var(--success)' }}>{pct(overview.robustness_vs_baseline)}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2, color: 'var(--success)' }}>{overview.robustness_vs_baseline == null ? '—' : pct(overview.robustness_vs_baseline)}</div>
               </div>
             </div>
           </div>

@@ -222,7 +222,7 @@ No result should be described as production uplift or actual merchant revenue.
 ```
 RecoveryTwin/
 │
-├── backend/                    FastAPI production API
+├── backend/                    FastAPI API service (deployment-hardened)
 ├── frontend/                   React operations dashboard
 │
 ├── configs/
@@ -242,7 +242,7 @@ RecoveryTwin/
 │   └── financial/              Economic model, Monte Carlo, sensitivity
 │
 ├── scripts/                    End-to-end pipeline scripts
-├── tests/                      154 tests (ML + financial + backend)
+├── tests/                      ML, financial, backend and security tests
 ├── reports/                    Verification reports & figures
 └── data/                       Synthetic datasets and temporal splits
 ```
@@ -256,8 +256,8 @@ datasets). No Razorpay production data is used.
 ## Verification
 
 ```bash
-python -m pytest -q             # 154/154 tests
-python scripts/verify_system.py # 17/17 verification sections
+python -m pytest -q             # complete automated test suite
+python scripts/verify_system.py # end-to-end verification sections
 ```
 
 ## License
@@ -282,3 +282,64 @@ The report includes:
 Reports are written to reports/phase10/model_reliability.md and reports/phase10/model_reliability.json.
 
 **Interpretation:** This is a synthetic-data reliability audit, not production evidence. The cluster bootstrap captures training-sample variability conditional on the simulator and fixed temporal test set; it does not capture simulator misspecification, future distribution shift, or deployment uncertainty. Operational subgroup summaries are not demographic fairness claims. PSI/OOD indicators are investigation signals, not automatic go/no-go gates.
+
+
+## Production readiness and deployment (Phase 6)
+
+Phase 6 adds secure deployment defaults. It does **not** claim that a live payment-provider integration or production deployment has been completed.
+
+### Local preview
+
+Copy `.env.example` to `.env` (real `.env.*` files are git-ignored), then use the explicitly synthetic local preview:
+
+```bash
+# .env local-only settings
+ENVIRONMENT=development
+DEMO_MODE=true
+FRONTEND_ORIGIN=http://localhost:5173
+```
+
+Start the API with:
+
+```bash
+uvicorn backend.app.main:app --reload --port 8000 --env-file .env
+```
+
+Demo mode generates illustrative synthetic payment rows only. It does not return historical benchmark revenue, model scores, policy regret, Monte Carlo results, or scenario performance as if they were measured. Readiness reports `data_mode=demo`.
+
+### Production configuration
+
+Production startup fails closed unless all of the following are true:
+
+- `ENVIRONMENT=production`
+- `DEMO_MODE=false`
+- `RECOVERYTWIN_API_KEY` is set to a strong, randomly generated secret (at least 32 random bytes recommended).
+- `FRONTEND_ORIGIN` is the exact trusted HTTPS frontend origin.
+- `CORS_ORIGINS` contains only additional exact trusted origins, comma-separated.
+- The validated dataset and report artifacts are mounted at the paths configured in `backend/app/config.py`.
+
+All data endpoints under `/api/*` require the `X-API-Key` header when the API key is configured. The liveness/readiness endpoints are public for platform probes. API responses use `Cache-Control: no-store`; request logs include request IDs, route, status and duration, but not query strings or payment payloads. Request bodies are size-bounded. CORS uses exact origin matching and does not trust arbitrary Railway subdomains.
+
+**Do not put `RECOVERYTWIN_API_KEY` in a `VITE_*` variable or browser bundle.** A browser-visible secret is not a secret. For a public dashboard, place an authenticated backend-for-frontend or identity-aware reverse proxy in front of the API; it should authenticate the user and inject the API key server-side. Direct API clients can send the key in the request header.
+
+### Container build
+
+Build from the repository root:
+
+```bash
+docker build -t recoverytwin-api .
+```
+
+The image uses the smaller `backend/requirements.txt` runtime set rather than installing the full ML research toolchain. It intentionally excludes `data/`, `reports/`, and model artifacts. Mount validated runtime artifacts into the container; do not bake private payment data or secrets into the image. The container exposes port 8000 and uses `/api/health/live` as its liveness probe. Configure the platform to use `/api/health/ready` for readiness.
+
+### Health endpoints
+
+- `GET /api/health/live` — process liveness.
+- `GET /api/health/ready` — readiness; returns HTTP 503 until the required artifacts load.
+- `GET /api/health` — backwards-compatible readiness endpoint.
+
+API documentation routes are disabled in production. Configure TLS at the deployment platform or trusted reverse proxy. Use a secret manager for API keys, restrict network access, rotate credentials, and back up mounted artifacts.
+
+### Operational limitations
+
+This phase provides API-key protection for service-to-service access, exact CORS allowlists, fail-closed artifact loading, readiness probes, request safeguards, security headers, request-ID logs, and a container build. It is not a substitute for user identity/session management, a WAF, distributed rate limiting, key rotation automation, encryption/key management for stored data, incident response, penetration testing, or a formal compliance review. No live payment-provider credentials or production data are included.
