@@ -70,7 +70,7 @@ class TestOverview:
         policies = r.json()
         assert len(policies) >= 4
         names = [p["name"] for p in policies]
-        assert "Recoverytwin" in names
+        assert "Recovery Twin" in names
         assert "Do Nothing" in names
 
     def test_actions(self, client):
