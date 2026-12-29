@@ -42,7 +42,7 @@ def main():
     # True ATE for reference
     print("True ATE (treatment - control):")
     for t in range(1, 4):
-        ate = test_df[f'potential_outcome_{t}'].mean() - test_df['potential_outcome_0'].mean()
+        ate = test_df[f'potential_outcome_prob_{t}'].mean() - test_df['potential_outcome_prob_0'].mean()
         print(f"  T={t}: {ate:.4f}")
     print()
     
@@ -255,8 +255,8 @@ def main():
         
         print(f"{'#' + str(i+1):<12} {amount:>8.0f} {true_best:>10}", end="")
         for t in range(1, 4):
-            true_tau = (row[f'potential_outcome_{t}'].iloc[0] - 
-                       row['potential_outcome_0'].iloc[0])
+            true_tau = (row[f'potential_outcome_prob_{t}'].iloc[0] - 
+                       row['potential_outcome_prob_0'].iloc[0])
             print(f" {true_tau:>10.4f}", end="")
         print()
     
