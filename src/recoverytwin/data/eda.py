@@ -153,10 +153,10 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
         lines += ["","## Simulator ground truth",""] + [
           f"- Mean CATE vs control, treatment {t}: {potential['cate_mean_vs_control'][str(t)]:+.3f}"
           for t in range(1,4)]
-    if split_stats:
+    if report["temporal_splits"]:
         lines += ["","## Temporal splits",""] + [
           f"- **{name}**: {stats_['rows']:,} rows; {stats_['start']} to {stats_['end']}"
-          for name,stats_ in split_stats.items()]
+          for name,stats_ in report["temporal_splits"].items()]
     lines += ["","## Diagnostics",""]+[f"- {w}" for w in warnings]
     lines += ["","## Largest pre-treatment covariate imbalances",""]+[f"- {x['feature']}: {x['max_abs_standardized_mean_deviation']:.3f}" for x in balance[:20]]
     lines += ["","## Generated plots","","- missingness.png","- treatment_distribution.png","- weekly_recovery_rate.png","- potential_probability_by_action.png",
