@@ -12,6 +12,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import average_precision_score, roc_auc_score, brier_score_loss, log_loss
 from recoverytwin.data.feature_availability import get_model_features
+from recoverytwin.data.validator import BLOCKED_FEATURES
 
 GROUP_COLUMNS = ("failure_reason", "payment_method", "bank", "device", "merchant_category")
 MODEL_NAMES = ("logistic_regression", "random_forest")
@@ -158,7 +159,10 @@ def run_reliability_audit(train,validation,test,bootstrap_replicates=12,seed=42)
     train,validation,test=frames
     if not (train.timestamp.max()<validation.timestamp.min() and validation.timestamp.max()<test.timestamp.min()):
         raise ValueError("Splits must be strictly chronological and non-overlapping.")
-    features=get_model_features(train,include_treatment=True)
+    features=[c for c in get_model_features(train,include_treatment=True)
+              if c not in BLOCKED_FEATURES
+              and not c.startswith("potential_outcome")
+              and not c.startswith("propensity_")]
     if not features: raise ValueError("No approved model features found.")
     xt,xv,xs=(_features(f,features) for f in (train,validation,test))
     yt,yv,ys=(f.recovered.to_numpy(dtype=int) for f in (train,validation,test))
