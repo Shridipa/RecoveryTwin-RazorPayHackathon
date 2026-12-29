@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from recoverytwin.simulator.payment_environment import PaymentEnvironment, generate_and_save
 from recoverytwin.data.splitter import split_and_save
 from recoverytwin.data.validator import DataValidator, print_validation_summary
+from recoverytwin.data.eda import run_eda
 
 
 def main():
@@ -57,6 +58,14 @@ def main():
     validator = DataValidator()
     summary = validator.run_all(df, train, val, test)
     print_validation_summary(summary)
+
+    # Step 4: Exploratory data analysis (runs even when validation finds issues)
+    print("\\n--- Step 4: Synthetic-data EDA ---")
+    eda_report = run_eda(df, train, val, test, output_dir="reports/eda")
+    print(f"EDA report saved to reports/eda/eda_report.md")
+    print(f"EDA summary saved to reports/eda/eda_summary.json")
+    for warning in eda_report["warnings"]:
+        print(f"  [EDA WARNING] {warning}")
 
     # Save validation report
     import json
