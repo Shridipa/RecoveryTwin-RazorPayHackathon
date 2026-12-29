@@ -98,3 +98,45 @@ def test_data_service_requires_artifacts_unless_demo_mode_is_explicit(tmp_path, 
     assert overview["policy_regret"] is None
     assert preview.get_policies() == []
     assert preview.get_model_metrics()["predictive"] == {}
+
+
+def test_api_key_middleware_and_public_health_routes(monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app.config import settings
+    from backend.app.services.data_service import data_service
+    from backend.app.main import app
+
+    monkeypatch.setattr(settings, "API_KEY", "phase6-test-secret")
+    monkeypatch.setattr(data_service, "load", lambda: setattr(data_service, "_loaded", True))
+    monkeypatch.setattr(data_service, "_loaded", False)
+
+    with TestClient(app) as client:
+        assert client.get("/api/overview").status_code == 401
+        protected = client.get("/api/overview", headers={"X-API-Key": "phase6-test-secret"})
+        assert protected.status_code == 200
+        assert protected.headers["cache-control"] == "no-store"
+        assert protected.headers["x-content-type-options"] == "nosniff"
+        assert client.get("/api/health/live").status_code == 200
+        assert client.get("/api/health/ready").status_code == 200
+
+
+def test_api_cors_does_not_trust_arbitrary_railway_subdomains(monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app.config import settings
+    from backend.app.services.data_service import data_service
+    from backend.app.main import app
+
+    monkeypatch.setattr(settings, "API_KEY", "phase6-test-secret")
+    monkeypatch.setattr(data_service, "load", lambda: setattr(data_service, "_loaded", True))
+    monkeypatch.setattr(data_service, "_loaded", False)
+
+    with TestClient(app) as client:
+        response = client.options(
+            "/api/overview",
+            headers={
+                "Origin": "https://untrusted.up.railway.app",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "x-api-key",
+            },
+        )
+        assert "access-control-allow-origin" not in response.headers
