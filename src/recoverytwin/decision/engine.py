@@ -73,6 +73,10 @@ def load_policy_config(config_path: str = "configs/policy.yaml") -> Dict:
             "max_interventions": 5,
             "max_fatigue": 4.0,
             "cooldown_hours": 24,
+            "respect_cooldown": True,
+            "honor_opt_out": True,
+            "min_transaction_amount": 1.0,
+            "max_transaction_amount": 500000.0,
             "min_incremental_value": 0.0,
             "time_discount": {
                 "enabled": True,
@@ -102,6 +106,10 @@ def load_policy_config(config_path: str = "configs/policy.yaml") -> Dict:
         "max_interventions": limits.get("max_total_interventions", 5),
         "max_fatigue": limits.get("customer_fatigue_threshold", 4),
         "cooldown_hours": limits.get("cooldown_hours", 24),
+        "respect_cooldown": cfg.get("compliance", {}).get("respect_cooldown", True),
+        "honor_opt_out": cfg.get("compliance", {}).get("opt_out_honored", True),
+        "min_transaction_amount": cfg.get("financial", {}).get("min_transaction_amount", 1.0),
+        "max_transaction_amount": cfg.get("financial", {}).get("max_transaction_amount", 500000.0),
         "min_incremental_value": cfg.get("financial", {}).get("min_incremental_value", 0.0),
         "time_discount": {
             "enabled": time_cfg.get("enabled", True),
@@ -156,6 +164,10 @@ class PolicyFilter:
         self.max_interventions = config.get("max_interventions", 5)
         self.max_fatigue = config.get("max_fatigue", 4.0)
         self.cooldown_hours = config.get("cooldown_hours", 24)
+        self.respect_cooldown = config.get("respect_cooldown", True)
+        self.honor_opt_out = config.get("honor_opt_out", True)
+        self.min_transaction_amount = config.get("min_transaction_amount", 1.0)
+        self.max_transaction_amount = config.get("max_transaction_amount", 500000.0)
 
     def check_eligibility(
         self,
@@ -165,6 +177,8 @@ class PolicyFilter:
         customer_fatigue: float,
         hours_since_failure: float,
         recovered: bool = False,
+        amount: Optional[float] = None,
+        communication_opt_out: bool = False,
     ) -> Tuple[bool, str]:
         """
         Check if action is eligible given current payment state.
@@ -177,6 +191,12 @@ class PolicyFilter:
         # Control is always eligible
         if action == 0:
             return True, "Control always eligible"
+
+        if amount is not None and not (self.min_transaction_amount <= amount <= self.max_transaction_amount):
+            return False, f"Amount {amount:.2f} outside permitted range [{self.min_transaction_amount:.2f}, {self.max_transaction_amount:.2f}]"
+
+        if self.honor_opt_out and communication_opt_out and action in (2, 3):
+            return False, "Customer communication opt-out"
 
         # Maximum intervention count
         if attempt_count >= self.max_interventions:
@@ -192,10 +212,9 @@ class PolicyFilter:
         if customer_fatigue + fatigue_cost > self.max_fatigue:
             return False, f"Customer fatigue ({customer_fatigue:.1f} + {fatigue_cost:.0f} = {customer_fatigue + fatigue_cost:.1f}) exceeds threshold ({self.max_fatigue})"
 
-        # Cooldown check (hours since last failure)
-        if hours_since_failure < self.cooldown_hours / 24.0:
-            # Allow but flag
-            pass  # Cooldown is soft — flag but don't block
+        # hours_since_failure is measured in hours by the simulator.
+        if self.respect_cooldown and hours_since_failure < self.cooldown_hours:
+            return False, f"Cooldown active ({hours_since_failure:.2f}h < {self.cooldown_hours}h)"
 
         return True, "Eligible"
 
@@ -242,12 +261,19 @@ class DecisionEngine:
         result = df[["payment_id", "amount"]].copy()
         amounts = df["amount"].values
 
-        control_probs = predict_fn(df, 0)
+        if not np.isfinite(amounts).all() or (amounts <= 0).any():
+            raise ValueError("Payment amounts must be finite and strictly positive.")
+
+        control_probs = np.asarray(predict_fn(df, 0), dtype=float)
+        if control_probs.shape != (len(df),) or not np.isfinite(control_probs).all() or ((control_probs < 0) | (control_probs > 1)).any():
+            raise ValueError("predict_fn must return one finite probability in [0, 1] per payment for every action.")
         result["control_prob"] = control_probs
         result["control_expected_value"] = control_probs * amounts
 
         for action in [1, 2, 3]:
-            probs = predict_fn(df, action)
+            probs = np.asarray(predict_fn(df, action), dtype=float)
+            if probs.shape != (len(df),) or not np.isfinite(probs).all() or ((probs < 0) | (probs > 1)).any():
+                raise ValueError("predict_fn must return one finite probability in [0, 1] per payment for every action.")
             action_name = ACTION_NAMES[action]
             cost = self.action_costs.get(action, 0.0)
             result[f"{action_name}_prob"] = probs
@@ -315,12 +341,13 @@ class DecisionEngine:
             else:
                 td = 1.0
 
+            time_adjusted_value = result["control_expected_value"].values + net_incremental * td
             result[f"{action_name}_incremental_revenue"] = incremental_rev
             result[f"{action_name}_cost"] = cost
             result[f"{action_name}_net_incremental"] = net_incremental
             result[f"{action_name}_expected_value"] = expected_value
             result[f"{action_name}_time_discount"] = td
-            result[f"{action_name}_time_adjusted_value"] = expected_value * td
+            result[f"{action_name}_time_adjusted_value"] = time_adjusted_value
 
         return result
 
@@ -353,6 +380,8 @@ class DecisionEngine:
             previous_failures = df["previous_failures"].iloc[i]
             fatigue = df["customer_fatigue"].iloc[i]
             hours_since = df["hours_since_failure"].iloc[i]
+            amount = float(df["amount"].iloc[i])
+            opt_out = bool(df["communication_opt_out"].iloc[i]) if "communication_opt_out" in df.columns else False
 
             # Control expected value (always eligible)
             best_action = 0
@@ -368,6 +397,8 @@ class DecisionEngine:
                     previous_failures=previous_failures,
                     customer_fatigue=fatigue,
                     hours_since_failure=hours_since,
+                    amount=amount,
+                    communication_opt_out=opt_out,
                 )
 
                 if not eligible:
@@ -376,8 +407,15 @@ class DecisionEngine:
                     continue
 
                 # Get expected value directly from counterfactual table
-                ev_col = f"{action_name}_expected_value"
-                value = result[ev_col].iloc[i]
+                value_col = f"{action_name}_time_adjusted_value"
+                value = result[value_col].iloc[i] if value_col in result.columns else result[f"{action_name}_expected_value"].iloc[i]
+                incremental = value - result["control_expected_value"].iloc[i]
+                if incremental < self.min_incremental_value:
+                    eligible_mask[i, action] = False
+                    rejection_reasons[i].append(
+                        f"{ACTION_LABELS[action]}: incremental value {incremental:.2f} below minimum {self.min_incremental_value:.2f}"
+                    )
+                    continue
 
                 if value > best_value:
                     best_value = value
@@ -446,22 +484,22 @@ def evaluate_oracle(
     costs = np.array([action_costs.get(a, 0.0) for a in range(4)])
 
     # True recovery outcomes for each action (potential outcomes)
-    true_probs = np.column_stack([
-        df[f"potential_outcome_{a}"].values.astype(float)
-        for a in range(4)
-    ])
+    probability_columns = [f"potential_outcome_prob_{a}" for a in range(4)]
+    missing = [column for column in probability_columns if column not in df.columns]
+    if missing:
+        raise ValueError(
+            "Expected policy evaluation requires simulator probability columns; "
+            f"missing {missing}. Regenerate the synthetic dataset."
+        )
+    true_probs = df[probability_columns].to_numpy(dtype=float)
+    if not np.isfinite(true_probs).all() or ((true_probs < 0) | (true_probs > 1)).any():
+        raise ValueError("Potential-outcome probabilities must be finite and in [0, 1].")
 
-    # True recovery time (when available)
-    true_recovery_time = df["recovery_time_hours"].values
-
-    # True financial value per action:
-    # For recovered payments (potential_outcome=1): revenue = amount, cost = action_cost
-    # For non-recovered: revenue = 0, cost = 0 (no intervention needed if not recovered)
-    # But we simulate: value = potential_outcome * amount - costs[action]
+    # Expected financial value per action uses simulator probabilities.
+    # Intervention costs are incurred whenever an action is selected.
     true_value = np.zeros((n, 4))
     for a in range(4):
-        recovered = true_probs[:, a]  # Binary: 0 or 1
-        true_value[:, a] = recovered * amounts - costs[a]
+        true_value[:, a] = true_probs[:, a] * amounts - costs[a]
 
     # Oracle policy
     oracle_actions = np.argmax(true_value, axis=1)
@@ -602,10 +640,9 @@ def segment_analysis(
 
             # True value
             amounts = seg_df["amount"].values
-            true_po = np.column_stack([
-                seg_df[f"potential_outcome_{a}"].values.astype(float)
-                for a in range(4)
-            ])
+            true_po = seg_df[
+                [f"potential_outcome_prob_{a}" for a in range(4)]
+            ].to_numpy(dtype=float)
 
             # Oracle value
             oracle_actions_seg = oracle_result["oracle_actions"][seg_idx]
