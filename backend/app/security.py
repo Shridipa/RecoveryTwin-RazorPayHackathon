@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import hmac
-from typing import Iterable
+from urllib.parse import urlsplit
 
 
 def parse_allowed_origins(frontend_origin: str, extra_origins: str = "", environment: str = "development") -> set[str]:
@@ -30,12 +30,22 @@ def validate_runtime_settings(settings: object) -> None:
     environment = str(getattr(settings, "ENVIRONMENT", "development")).lower()
     if environment != "production":
         return
-    if not getattr(settings, "API_KEY", ""):
-        raise RuntimeError("RECOVERYTWIN_API_KEY is required when ENVIRONMENT=production.")
+    api_key = str(getattr(settings, "API_KEY", ""))
+    if len(api_key) < 32:
+        raise RuntimeError("RECOVERYTWIN_API_KEY must contain at least 32 characters in production.")
     if getattr(settings, "DEMO_MODE", False):
         raise RuntimeError("DEMO_MODE must be false in production.")
     frontend_origin = str(getattr(settings, "FRONTEND_ORIGIN", "")).rstrip("/")
     if not frontend_origin or frontend_origin in {"http://localhost:5173", "http://127.0.0.1:5173"}:
         raise RuntimeError("Set FRONTEND_ORIGIN to the exact trusted production frontend origin.")
+    origins = [frontend_origin] + [
+        item.strip().rstrip("/")
+        for item in str(getattr(settings, "CORS_ORIGINS", "")).split(",")
+        if item.strip()
+    ]
+    for origin in origins:
+        parsed = urlsplit(origin)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.path or parsed.query or parsed.fragment:
+            raise RuntimeError("Production CORS origins must be exact HTTPS origins without paths.")
     if int(getattr(settings, "MAX_REQUEST_BYTES", 0)) <= 0:
         raise RuntimeError("MAX_REQUEST_BYTES must be a positive integer.")
