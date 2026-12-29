@@ -61,7 +61,7 @@ class TestSplitter:
                 "2024-08-31 00:00:00", "2024-08-31 23:59:59.999999",
                 "2024-09-01 00:00:00", "2024-10-31 23:59:59.999999",
                 "2024-11-01 00:00:00"
-            ]),
+            ], format="mixed"),
             "payment_id": list("abcde")
         })
         train, val, test = temporal_split(boundary)
