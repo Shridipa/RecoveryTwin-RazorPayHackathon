@@ -69,7 +69,7 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
     else: warnings.append("Potential-outcome probabilities missing; causal ground-truth EDA incomplete.")
     excluded=set(PROPS+PROBS+[f"potential_outcome_{i}" for i in range(4)]+
       ["recovered","recovery_time_hours","revenue_recovered","intervention_cost",
-       "true_best_intervention","intervention","payment_id"])
+       "true_best_intervention","intervention","payment_id","customer_fatigue"])
     balance=[]
     for c in num.columns:
         if c in excluded: continue
@@ -141,6 +141,6 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
     lines += ["","## Diagnostics",""]+[f"- {w}" for w in warnings]
     lines += ["","## Largest covariate imbalances",""]+[f"- {x['feature']}: {x['max_abs_standardized_mean_deviation']:.3f}" for x in balance[:20]]
     lines += ["","## Generated plots","","- missingness.png","- treatment_distribution.png","- weekly_recovery_rate.png","- potential_probability_by_action.png",
-      "","Synthetic data diagnostics only; not evidence of real-world payment performance."]
+      "","IQR tail flags are exploratory distribution diagnostics, not proof of bad records; zero-inflated and naturally skewed fields can trigger them. Do not drop rows based on these flags alone.", "", "Synthetic data diagnostics only; not evidence of real-world payment performance."]
     (out/"eda_report.md").write_text("\n".join(lines),encoding="utf-8")
     return report
