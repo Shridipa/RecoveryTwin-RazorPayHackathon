@@ -40,7 +40,7 @@ def test_api_key_comparison_requires_nonempty_values():
 def test_production_requires_api_key_and_trusted_frontend_origin():
     base = dict(
         ENVIRONMENT="production",
-        API_KEY="a-long-random-secret",
+        API_KEY="a" * 44,
         DEMO_MODE=False,
         FRONTEND_ORIGIN="https://dashboard.example.com",
         MAX_REQUEST_BYTES=1048576,
@@ -51,6 +51,9 @@ def test_production_requires_api_key_and_trusted_frontend_origin():
         ({"API_KEY": ""}, "RECOVERYTWIN_API_KEY"),
         ({"DEMO_MODE": True}, "DEMO_MODE"),
         ({"FRONTEND_ORIGIN": "http://localhost:5173"}, "FRONTEND_ORIGIN"),
+        ({"FRONTEND_ORIGIN": "https://dashboard.example.com/path"}, "HTTPS origins"),
+        ({"CORS_ORIGINS": "https://untrusted.example.com/path"}, "HTTPS origins"),
+        ({"API_KEY": "short"}, "at least 32 characters"),
         ({"MAX_REQUEST_BYTES": 0}, "MAX_REQUEST_BYTES"),
     ]:
         config = {**base, **overrides}
