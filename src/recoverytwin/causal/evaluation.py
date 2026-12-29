@@ -1,199 +1,69 @@
-"""
-Causal Model Evaluation.
-
-Evaluates estimated CATEs against simulator ground truth (potential outcomes).
-Provides ATE accuracy, CATE correlation, policy value, and regret metrics.
-"""
-
+"""Evaluate causal effects against simulator probability ground truth, not noisy binary draws."""
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, List
+from typing import Dict,Any
 from scipy import stats
 
+def _truth(df):
+    cols=[f"potential_outcome_prob_{t}" for t in range(4)]
+    missing=[c for c in cols if c not in df]
+    if missing: raise ValueError(f"Causal evaluation requires potential-outcome probability columns; missing {missing}. Regenerate data with scripts/generate_dataset.py.")
+    p=df[cols].to_numpy(dtype=float)
+    if not np.isfinite(p).all() or (p<0).any() or (p>1).any(): raise ValueError("Ground-truth probabilities must be finite and in [0,1].")
+    return p
 
-def evaluate_ate(cate_estimates: Dict[int, np.ndarray], 
-                 df: pd.DataFrame) -> Dict[str, Any]:
-    """
-    Evaluate Average Treatment Effect estimation accuracy.
-    
-    Compares estimated ATE against true ATE from potential outcomes.
-    
-    Args:
-        cate_estimates: Dict mapping treatment_id -> estimated CATE array
-        df: DataFrame with potential_outcome_* columns
-    
-    Returns:
-        Dict with ATE evaluation metrics
-    """
-    results = {}
-    
-    for t, estimated_cate in cate_estimates.items():
-        # True CATE from potential outcomes
-        true_cate = df[f'potential_outcome_{t}'].values - df['potential_outcome_0'].values
-        
-        true_ate = np.mean(true_cate)
-        estimated_ate = np.mean(estimated_cate)
-        
-        # Absolute and relative error
-        ate_error = abs(estimated_ate - true_ate)
-        ate_relative_error = ate_error / max(abs(true_ate), 1e-8)
-        
-        # CATE-level metrics
-        cate_mse = np.mean((estimated_cate - true_cate) ** 2)
-        cate_corr, _ = stats.spearmanr(estimated_cate, true_cate)
-        
-        # PEHE (Precision in Estimation of Heterogeneous Effects)
-        pehe = np.sqrt(np.mean((estimated_cate - true_cate) ** 2))
-        
-        results[f'treatment_{t}'] = {
-            'true_ate': float(true_ate),
-            'estimated_ate': float(estimated_ate),
-            'ate_error': float(ate_error),
-            'ate_relative_error': float(ate_relative_error),
-            'cate_mse': float(cate_mse),
-            'cate_spearman_corr': float(cate_corr),
-            'pehe': float(pehe),
-            'n_samples': len(estimated_cate),
-        }
-    
-    return results
+def _check(cates,n):
+    for t,v in cates.items():
+        a=np.asarray(v,dtype=float)
+        if a.shape!=(n,) or not np.isfinite(a).all(): raise ValueError(f"CATE for treatment {t} must be a finite vector of length {n}.")
 
+def evaluate_ate(cate_estimates:Dict[int,np.ndarray],df:pd.DataFrame)->Dict[str,Any]:
+    p=_truth(df); _check(cate_estimates,len(df)); out={}
+    for t,est in cate_estimates.items():
+        t=int(t)
+        if t not in (1,2,3): continue
+        est=np.asarray(est,dtype=float); truth=p[:,t]-p[:,0]; mse=float(np.mean((est-truth)**2))
+        corr=stats.spearmanr(est,truth).statistic if len(truth)>1 else np.nan
+        err=abs(float(est.mean()-truth.mean()))
+        out[f"treatment_{t}"]={"truth_source":"potential_outcome_probabilities","true_ate":float(truth.mean()),
+          "estimated_ate":float(est.mean()),"ate_error":err,"ate_relative_error":float(err/max(abs(truth.mean()),1e-8)),
+          "cate_mse":mse,"cate_spearman_corr":float(corr) if np.isfinite(corr) else None,
+          "pehe":float(np.sqrt(mse)),"n_samples":len(est)}
+    return out
 
-def evaluate_policy(cate_estimates: Dict[int, np.ndarray], 
-                     df: pd.DataFrame,
-                     costs: Dict[int, float] = None) -> Dict[str, Any]:
-    """
-    Evaluate policy value: how well does the CATE-based policy perform
-    compared to the oracle policy and random assignment?
-    
-    Policy: assign each unit to the treatment with highest estimated CATE.
-    Oracle: assign each unit to the treatment with highest true CATE.
-    
-    Args:
-        cate_estimates: Dict mapping treatment_id -> estimated CATE array
-        df: DataFrame with potential_outcome_* columns
-        costs: Optional intervention costs per treatment
-    
-    Returns:
-        Dict with policy evaluation metrics
-    """
-    n = len(df)
-    treatments = sorted(cate_estimates.keys())
-    
-    if costs is None:
-        costs = {0: 0.0, 1: 2.0, 2: 1.0, 3: 3.0}
-    
-    # Build CATE matrix: (n_samples, n_treatments)
-    cate_matrix = np.zeros((n, len(treatments)))
-    for i, t in enumerate(treatments):
-        cate_matrix[:, i] = cate_estimates[t]
-    
-    # True CATE matrix
-    true_cate_matrix = np.zeros((n, len(treatments)))
-    for i, t in enumerate(treatments):
-        true_cate_matrix[:, i] = (
-            df[f'potential_outcome_{t}'].values - df['potential_outcome_0'].values
-        )
-    
-    # Oracle policy: maximize true CATE
-    oracle_actions = np.argmax(true_cate_matrix, axis=1)
-    
-    # Learned policy: maximize estimated CATE
-    learned_actions = np.argmax(cate_matrix, axis=1)
-    
-    # Random policy
-    rng = np.random.RandomState(42)
-    random_actions = rng.randint(0, len(treatments), size=n)
-    
-    # Evaluate each policy's expected value using true potential outcomes
-    # Value = E[Y(action)] - Cost(action) for the units assigned
-    def policy_value(actions, label=""):
-        values = []
-        for i in range(n):
-            t = treatments[actions[i]]
-            y_true = df[f'potential_outcome_{t}'].iloc[i]
-            cost = costs.get(t, 0.0)
-            values.append(y_true - cost)
-        return np.mean(values)
-    
-    oracle_value = policy_value(oracle_actions, "oracle")
-    learned_value = policy_value(learned_actions, "learned")
-    random_value = policy_value(random_actions, "random")
-    control_value = policy_value(np.zeros(n, dtype=int), "control")
-    
-    # Regret: difference from oracle
-    regret = oracle_value - learned_value
-    regret_pct = regret / max(abs(oracle_value), 1e-8) * 100
-    
-    # Fraction of units assigned optimally
-    optimal_fraction = np.mean(learned_actions == oracle_actions)
-    
-    return {
-        'oracle_value': float(oracle_value),
-        'learned_value': float(learned_value),
-        'random_value': float(random_value),
-        'control_value': float(control_value),
-        'regret': float(regret),
-        'regret_pct': float(regret_pct),
-        'optimal_assignment_fraction': float(optimal_fraction),
-        'lift_vs_control': float(learned_value - control_value),
-        'lift_vs_random': float(learned_value - random_value),
-        'fraction_vs_oracle': float(learned_value / max(oracle_value, 1e-8)),
-    }
+def evaluate_policy(cate_estimates:Dict[int,np.ndarray],df:pd.DataFrame,costs:Dict[int,float]=None)->Dict[str,Any]:
+    """Evaluate expected recovered amount less intervention cost; CATE is probability uplift vs control."""
+    p=_truth(df); n=len(df); _check(cate_estimates,n)
+    ts=sorted(int(t) for t in cate_estimates if int(t) in (1,2,3))
+    if not ts: raise ValueError("At least one non-control CATE is required.")
+    amount=pd.to_numeric(df.amount,errors="raise").to_numpy(dtype=float)
+    if not np.isfinite(amount).all() or (amount<0).any(): raise ValueError("amount must be finite and nonnegative.")
+    costs=costs or {0:0.,1:.5,2:1.,3:2.5}; actions=[0]+ts
+    predicted=np.column_stack([np.zeros(n) if t==0 else np.asarray(cate_estimates[t])*amount-float(costs.get(t,0)) for t in actions])
+    oracle_scores=np.column_stack([np.zeros(n) if t==0 else (p[:,t]-p[:,0])*amount-float(costs.get(t,0)) for t in actions])
+    learned=np.asarray(actions)[np.argmax(predicted,axis=1)]; oracle=np.asarray(actions)[np.argmax(oracle_scores,axis=1)]
+    rng=np.random.RandomState(42); random=rng.choice(actions,size=n)
+    def value(chosen):
+        chosen=np.asarray(chosen,dtype=int)
+        return float(np.mean(p[np.arange(n),chosen]*amount-np.array([costs.get(int(a),0.) for a in chosen])))
+    ov=value(oracle); lv=value(learned); rv=value(random); cv=value(np.zeros(n,dtype=int)); regret=ov-lv
+    return {"value_unit":"expected_currency_units_per_payment","oracle_value":ov,"learned_value":lv,
+      "random_value":rv,"control_value":cv,"regret":float(regret),"regret_pct":float(regret/max(abs(ov),1e-8)*100),
+      "optimal_assignment_fraction":float(np.mean(learned==oracle)),"lift_vs_control":float(lv-cv),
+      "lift_vs_random":float(lv-rv),
+      "learned_action_distribution":{str(a):float(np.mean(learned==a)) for a in actions},
+      "oracle_action_distribution":{str(a):float(np.mean(oracle==a)) for a in actions}}
 
+def evaluate_best_action(cate_estimates:Dict[int,np.ndarray],df:pd.DataFrame)->Dict[str,Any]:
+    p=_truth(df); _check(cate_estimates,len(df)); ts=sorted(int(t) for t in cate_estimates if int(t) in (1,2,3))
+    if not ts: raise ValueError("At least one non-control CATE is required.")
+    est=np.column_stack([np.asarray(cate_estimates[t]) for t in ts]); true=np.column_stack([p[:,t]-p[:,0] for t in ts])
+    learned=np.asarray(ts)[np.argmax(est,axis=1)]; best=np.asarray(ts)[np.argmax(true,axis=1)]
+    return {"accuracy":float(np.mean(learned==best)),"n_samples":len(df),
+      "learned_distribution":{str(t):float(np.mean(learned==t)) for t in ts},
+      "true_distribution":{str(t):float(np.mean(best==t)) for t in ts}}
 
-def evaluate_best_action(cate_estimates: Dict[int, np.ndarray],
-                          df: pd.DataFrame) -> Dict[str, Any]:
-    """
-    Evaluate how well the model identifies the best individual treatment.
-    
-    True best intervention is known from the simulator.
-    """
-    n = len(df)
-    treatments = sorted(cate_estimates.keys())
-    
-    # Learned best: argmax of estimated CATE
-    cate_matrix = np.column_stack([cate_estimates[t] for t in treatments])
-    learned_best = np.argmax(cate_matrix, axis=1) + 1  # +1 because treatments are 1,2,3
-    
-    # True best from potential outcomes (excluding control)
-    true_cate_matrix = np.column_stack([
-        df[f'potential_outcome_{t}'].values - df['potential_outcome_0'].values
-        for t in treatments
-    ])
-    true_best = np.argmax(true_cate_matrix, axis=1) + 1
-    
-    # Accuracy
-    accuracy = np.mean(learned_best == true_best)
-    
-    # Confusion-like breakdown
-    from collections import Counter
-    learned_dist = Counter(learned_best)
-    true_dist = Counter(true_best)
-    
-    return {
-        'accuracy': float(accuracy),
-        'n_samples': n,
-        'learned_distribution': {str(k): float(v/n) for k, v in learned_dist.items()},
-        'true_distribution': {str(k): float(v/n) for k, v in true_dist.items()},
-    }
-
-
-def run_full_causal_evaluation(cate_estimates: Dict[int, np.ndarray],
-                                 df: pd.DataFrame,
-                                 model_name: str = "model") -> Dict[str, Any]:
-    """
-    Run complete causal evaluation for a set of CATE estimates.
-    
-    Returns comprehensive evaluation dictionary.
-    """
-    ate_eval = evaluate_ate(cate_estimates, df)
-    policy_eval = evaluate_policy(cate_estimates, df)
-    best_action_eval = evaluate_best_action(cate_estimates, df)
-    
-    return {
-        'model': model_name,
-        'ate_evaluation': ate_eval,
-        'policy_evaluation': policy_eval,
-        'best_action_evaluation': best_action_eval,
-    }
+def run_full_causal_evaluation(cate_estimates,df,model_name="model"):
+    return {"model":model_name,"ate_evaluation":evaluate_ate(cate_estimates,df),
+      "policy_evaluation":evaluate_policy(cate_estimates,df),
+      "best_action_evaluation":evaluate_best_action(cate_estimates,df)}
