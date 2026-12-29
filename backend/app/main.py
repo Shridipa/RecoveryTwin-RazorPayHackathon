@@ -1,5 +1,6 @@
 """RecoveryTwin API application with fail-closed production defaults."""
 import logging
+import re
 import sys
 import time
 import uuid
@@ -63,7 +64,8 @@ app.add_middleware(
 @app.middleware("http")
 async def security_and_request_middleware(request: Request, call_next):
     """Authenticate data routes, bound request size, and add safe response headers."""
-    request_id = request.headers.get("x-request-id", "")[:128] or str(uuid.uuid4())
+    candidate_request_id = request.headers.get("x-request-id", "")
+    request_id = candidate_request_id if re.fullmatch(r"[A-Za-z0-9._-]{1,128}", candidate_request_id) else str(uuid.uuid4())
     content_length = request.headers.get("content-length")
     if content_length:
         try:
@@ -73,10 +75,14 @@ async def security_and_request_middleware(request: Request, call_next):
                     content={"detail": "Request body exceeds configured size limit.", "request_id": request_id},
                 )
                 response.headers["X-Request-ID"] = request_id
+                response.headers["X-Content-Type-Options"] = "nosniff"
+                response.headers["Cache-Control"] = "no-store"
                 return response
         except ValueError:
             response = JSONResponse(status_code=400, content={"detail": "Invalid Content-Length."})
             response.headers["X-Request-ID"] = request_id
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Cache-Control"] = "no-store"
             return response
 
     path = request.url.path
@@ -91,6 +97,9 @@ async def security_and_request_middleware(request: Request, call_next):
             )
             response.headers["X-Request-ID"] = request_id
             response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Frame-Options"] = "DENY"
             return response
 
     started = time.monotonic()
@@ -103,9 +112,11 @@ async def security_and_request_middleware(request: Request, call_next):
     if path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     elapsed_ms = round((time.monotonic() - started) * 1000, 2)
+    route = request.scope.get("route")
+    route_template = getattr(route, "path", "unmatched")
     logger.info(
-        "request_complete request_id=%s method=%s path=%s status=%s duration_ms=%s",
-        request_id, request.method, path, response.status_code, elapsed_ms,
+        "request_complete request_id=%s method=%s route=%s status=%s duration_ms=%s",
+        request_id, request.method, route_template, response.status_code, elapsed_ms,
     )
     return response
 
