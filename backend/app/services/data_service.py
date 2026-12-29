@@ -254,7 +254,19 @@ class DataService:
         has_data = self._test_data is not None and self._phase8_report is not None
 
         if not has_data:
-            print("[DataService] Report/data files not found — entering DEMO MODE")
+            if not settings.DEMO_MODE:
+                missing = []
+                if self._test_data is None:
+                    missing.append(str(settings.TEST_DATA))
+                if self._phase8_report is None:
+                    missing.append(str(settings.PHASE8_REPORT))
+                raise RuntimeError(
+                    "Required RecoveryTwin data artifacts are missing: "
+                    + ", ".join(missing)
+                    + ". Generate and provision the artifacts, or set DEMO_MODE=true "
+                    "for an explicitly synthetic local preview."
+                )
+            print("[DataService] Explicit DEMO_MODE enabled — using generated synthetic preview rows")
             self._demo_mode = True
             self._test_data = _demo_payments()
         else:
@@ -317,7 +329,23 @@ class DataService:
 
     def get_overview(self) -> Dict[str, Any]:
         if self._demo_mode:
-            return _demo_overview()
+            frame = self._test_data
+            return {
+                "total_payments": int(len(frame)),
+                "at_risk_revenue": round(float(frame["amount"].sum()), 2),
+                "expected_recovery": None,
+                "incremental_recovery": None,
+                "recovery_rate": None,
+                "intervention_rate": None,
+                "policy_regret": None,
+                "robustness_vs_baseline": None,
+                "robustness_vs_max_prob": None,
+                "oracle_revenue": None,
+                "do_nothing_revenue": None,
+                "max_probability_revenue": None,
+                "data_mode": "synthetic_demo",
+                "metrics_note": "Illustrative rows only; no policy evaluation or recovery benchmark is loaded.",
+            }
 
         p8 = self._phase8_report or {}
         p7 = self._phase7_summary or {}
@@ -350,7 +378,7 @@ class DataService:
 
     def get_policies(self) -> List[Dict[str, Any]]:
         if self._demo_mode:
-            return _demo_policies()
+            return []
 
         p8 = self._phase8_report or {}
         bp = p8.get("baseline_policies", {})
@@ -372,7 +400,8 @@ class DataService:
 
     def get_action_distribution(self) -> Dict[str, Any]:
         if self._demo_mode:
-            return _demo_actions()
+            counts = self._test_data["recommended_action_name"].value_counts()
+            return {str(k): int(v) for k, v in counts.items()}
         p7 = self._phase7_summary or {}
         return p7.get("action_allocation", {})
 
@@ -570,7 +599,12 @@ class DataService:
 
     def get_model_metrics(self) -> Dict[str, Any]:
         if self._demo_mode:
-            return _demo_model_metrics()
+            return {
+                "predictive": {}, "calibration": {}, "survival": {},
+                "causal": {}, "decision": {},
+                "data_mode": "synthetic_demo",
+                "metrics_note": "No trained-model evaluation reports are loaded in demo mode.",
+            }
 
         result = {"predictive": {}, "calibration": {}, "survival": {}, "causal": {}, "decision": {}}
 
@@ -621,7 +655,7 @@ class DataService:
 
     def get_scenarios(self) -> List[Dict[str, Any]]:
         if self._demo_mode:
-            return _demo_scenarios()
+            return []
 
         p8 = self._phase8_report or {}
         scenarios = p8.get("scenario_results", [])
@@ -639,7 +673,7 @@ class DataService:
 
     def get_stress_test_results(self) -> Dict[str, Any]:
         if self._demo_mode:
-            return {"cost_sensitivity": [], "degradation_sensitivity": [], "time_discount_sensitivity": []}
+            return {"cost_sensitivity": [], "degradation_sensitivity": [], "time_discount_sensitivity": [], "data_mode": "synthetic_demo"}
 
         p8 = self._phase8_report or {}
 
@@ -662,7 +696,7 @@ class DataService:
 
     def get_monte_carlo(self) -> Dict[str, Any]:
         if self._demo_mode:
-            return _demo_monte_carlo()
+            return {}
 
         p8 = self._phase8_report or {}
         mc = p8.get("monte_carlo", {})
@@ -674,13 +708,13 @@ class DataService:
 
     def get_breakeven(self) -> List[Dict[str, Any]]:
         if self._demo_mode:
-            return _demo_breakeven()
+            return []
         p8 = self._phase8_report or {}
         return p8.get("breakeven_analysis", [])
 
     def get_robustness(self) -> Dict[str, Any]:
         if self._demo_mode:
-            return _demo_robustness()
+            return {"robustness": {}, "worst_case": {}, "data_mode": "synthetic_demo"}
         p8 = self._phase8_report or {}
         return {"robustness": p8.get("robustness", {}), "worst_case": p8.get("worst_case", {})}
 
