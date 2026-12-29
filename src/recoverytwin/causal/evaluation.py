@@ -59,7 +59,7 @@ def evaluate_policy(cate_estimates:Dict[int,np.ndarray],df:pd.DataFrame,costs:Di
     return {"value_unit":"expected_currency_units_per_payment","oracle_value":ov,"learned_value":lv,
       "random_value":rv,"control_value":cv,"regret":float(regret),"regret_pct":float(regret/max(abs(ov),1e-8)*100),
       "optimal_assignment_fraction":float(np.mean(learned==oracle)),"lift_vs_control":float(lv-cv),
-      "lift_vs_random":float(lv-rv),
+      "lift_vs_random":float(lv-rv),"fraction_vs_oracle":float(lv/max(abs(ov),1e-8)),
       "learned_action_distribution":{str(a):float(np.mean(learned==a)) for a in actions},
       "oracle_action_distribution":{str(a):float(np.mean(oracle==a)) for a in actions}}
 
