@@ -312,8 +312,8 @@ def main():
         'val_size': len(val_df),
         'test_size': len(test_df),
         'true_ate': {
-            f'treatment_{t}': float(test_df[f'potential_outcome_{t}'].mean() - 
-                                    test_df['potential_outcome_0'].mean())
+            f'treatment_{t}': float(test_df[f'potential_outcome_prob_{t}'].mean() - 
+                                    test_df['potential_outcome_prob_0'].mean())
             for t in range(1, 4)
         },
         'models': {},
