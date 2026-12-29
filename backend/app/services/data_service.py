@@ -260,6 +260,8 @@ class DataService:
 
     def get_action_distribution(self) -> Dict[str, Any]:
         if self._demo_mode:
+            if self._test_data is None or "recommended_action_name" not in self._test_data.columns:
+                return {}
             counts = self._test_data["recommended_action_name"].value_counts(normalize=True)
             return {str(k): float(v) for k, v in counts.items()}
         p7 = self._phase7_summary or {}
