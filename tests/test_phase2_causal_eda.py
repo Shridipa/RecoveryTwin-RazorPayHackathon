@@ -13,7 +13,7 @@ def toy(n=400):
     y=(rng.rand(n)<p[np.arange(n),arm]).astype(int)
     d={"payment_id":np.arange(n),"customer_id":np.arange(n),"merchant_id":np.arange(n)%5,
        "timestamp":pd.date_range("2024-01-01",periods=n),"category":cat,"amount":amount,
-       "intervention":arm,"recovered":y}
+       "intervention":arm,"recovered":y,"customer_fatigue":np.ones(n)}
     d.update({f"potential_outcome_prob_{i}":p[:,i] for i in range(4)})
     d.update({f"potential_outcome_{i}":(rng.rand(n)<p[:,i]).astype(int) for i in range(4)})
     d.update({f"propensity_{i}":np.full(n,.25) for i in range(4)})
@@ -49,6 +49,8 @@ def test_eda_writes_auditable_outputs_without_mutating_data(tmp_path):
     report=run_eda(d,output_dir=tmp_path)
     assert report["dataset"]["rows"]==len(d)
     assert "propensity_overlap" in report
+    assert report["treatment"]["control"]["mean_assigned_potential_probability"] is not None
+    assert all(x["feature"] != "customer_fatigue" for x in report["largest_covariate_imbalances"])
     assert (tmp_path/"eda_summary.json").exists()
     assert (tmp_path/"eda_report.md").exists()
     assert (tmp_path/"treatment_distribution.png").exists()
