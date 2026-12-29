@@ -78,12 +78,29 @@ def run_eda(df, train=None, validation=None, test=None, output_dir="reports/eda"
             balance.append({"feature":c,"max_abs_standardized_mean_deviation":
                 float(((means-s.mean())/sd).abs().max())})
     balance.sort(key=lambda x:x["max_abs_standardized_mean_deviation"],reverse=True)
+    outliers={}
+    for col in num.columns:
+        if col in {"payment_id","customer_id","merchant_id"}: continue
+        values=pd.to_numeric(d[col],errors="coerce").replace([np.inf,-np.inf],np.nan).dropna()
+        if values.empty: continue
+        q1,q3=values.quantile([.25,.75]); iqr=q3-q1
+        if iqr>0:
+            count=int(((values<q1-1.5*iqr)|(values>q3+1.5*iqr)).sum())
+            outliers[col]={"count":count,"share":float(count/len(values)),
+                           "lower_fence":float(q1-1.5*iqr),"upper_fence":float(q3+1.5*iqr)}
+    segments={}
+    for col in ["failure_reason","payment_method","bank","device","merchant_category"]:
+        if col in d.columns:
+            grouped=d.groupby(col,dropna=False).agg(
+                payments=("payment_id","count"), recovery_rate=("recovered","mean"),
+                mean_amount=("amount","mean")).sort_values("payments",ascending=False).head(20)
+            segments[col]=grouped.to_dict(orient="index")
     report={"dataset":{"rows":len(d),"columns":len(d.columns),
       "duplicate_payment_ids":int(d.payment_id.duplicated().sum()),
       "missing_timestamps":int(d.timestamp.isna().sum()),
       "timestamp_min":d.timestamp.min(),"timestamp_max":d.timestamp.max(),
       "invalid_treatment_ids":sorted(set(d.intervention.dropna())-set(range(4)))},
-      "missingness":miss.to_dict(),"numeric_describe":desc.replace({np.nan:None}).to_dict(orient="index"),
+      "missingness":miss.to_dict(),"numeric_describe":desc.replace({np.nan:None}).to_dict(orient="index"),\n      "recovery_outcome_distribution":d.recovered.value_counts(dropna=False).to_dict(),\n      "observed_recovery_rate":float(d.recovered.mean()),"iqr_outlier_diagnostics":outliers,"segment_analysis":segments,
       "categorical_top_values":categorical,"treatment":treatment,
       "propensity_overlap":propensity,"potential_outcomes":potential,
       "largest_covariate_imbalances":balance[:20],"warnings":warnings,
