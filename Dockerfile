@@ -8,8 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DEMO_MODE=false
 
 WORKDIR /app
-COPY requirements.txt ./requirements.txt
-RUN python -m pip install --upgrade pip && pip install -r requirements.txt
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN python -m pip install --upgrade pip && pip install -r backend/requirements.txt
 
 COPY backend ./backend
 COPY src ./src
