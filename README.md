@@ -302,7 +302,7 @@ FRONTEND_ORIGIN=http://localhost:5173
 Start the API with:
 
 ```bash
-uvicorn backend.app.main:app --reload --port 8000
+uvicorn backend.app.main:app --reload --port 8000 --env-file .env
 ```
 
 Demo mode generates illustrative synthetic payment rows only. It does not return historical benchmark revenue, model scores, policy regret, Monte Carlo results, or scenario performance as if they were measured. Readiness reports `data_mode=demo`.
