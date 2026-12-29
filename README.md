@@ -222,7 +222,7 @@ No result should be described as production uplift or actual merchant revenue.
 ```
 RecoveryTwin/
 │
-├── backend/                    FastAPI production API
+├── backend/                    FastAPI API service (deployment-hardened)
 ├── frontend/                   React operations dashboard
 │
 ├── configs/
