@@ -327,14 +327,15 @@ class PaymentEnvironment:
 
     def _compute_treatment_effect(
         self, df: pd.DataFrame, treatment: np.ndarray, severity: np.ndarray
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Compute heterogeneous treatment effects.
 
         Returns:
             base_prob: P(recovery under control)
             effect: incremental effect for each intervention
-            potential_outcomes: Y(a) for a in {0,1,2,3}
+            potential_probs: P(Y(a)=1 | X) for a in {0,1,2,3}
+            potential_outcomes: one binary synthetic Y(a) draw for each action
         """
         rng = self.rng
         n = len(df)
@@ -398,7 +399,7 @@ class PaymentEnvironment:
         for a in range(4):
             potential_outcomes[:, a] = (rng.random(n) < potential_probs[:, a]).astype(int)
 
-        return base_prob, effects, potential_outcomes
+        return base_prob, effects, potential_probs, potential_outcomes
 
     def _compute_recovery_time(
         self, df: pd.DataFrame, recovered: np.ndarray, treatment: np.ndarray,
@@ -489,7 +490,7 @@ class PaymentEnvironment:
         ])
 
         # Compute treatment effects and potential outcomes
-        base_prob, effects, potential_outcomes = self._compute_treatment_effect(
+        base_prob, effects, potential_probs, potential_outcomes = self._compute_treatment_effect(
             df, treatment, severity
         )
 
@@ -511,10 +512,7 @@ class PaymentEnvironment:
         # Per-row best
         true_best_per_row = potential_outcomes.mean(axis=1).argmax()  # This is approximate
         # Better: use potential outcome probs
-        pot_probs = np.zeros((len(df), 4))
-        for a in range(4):
-            pot_probs[:, a] = np.clip(base_prob + effects[:, a], 0.01, 0.99)
-        true_best_per_row = pot_probs.argmax(axis=1)
+        true_best_per_row = potential_probs.argmax(axis=1)
 
         # Add treatment and outcome columns
         df["intervention"] = treatment
@@ -524,10 +522,9 @@ class PaymentEnvironment:
         df["intervention_cost"] = intervention_cost
 
         # Hidden columns (for evaluation only, blocked from model input)
-        df["potential_outcome_0"] = potential_outcomes[:, 0]
-        df["potential_outcome_1"] = potential_outcomes[:, 1]
-        df["potential_outcome_2"] = potential_outcomes[:, 2]
-        df["potential_outcome_3"] = potential_outcomes[:, 3]
+        for a in range(4):
+            df[f"potential_outcome_prob_{a}"] = potential_probs[:, a]
+            df[f"potential_outcome_{a}"] = potential_outcomes[:, a]
         df["true_best_intervention"] = true_best_per_row
 
         # Propensity scores
@@ -588,6 +585,19 @@ class PaymentEnvironment:
             if col in df.columns:
                 if (df[col] < 0).any() or (df[col] > 1).any():
                     errors.append(f"{col} out of [0,1] range")
+
+        # Potential-outcome probabilities and binary outcomes are distinct.
+        for a in range(4):
+            prob_col = f"potential_outcome_prob_{a}"
+            outcome_col = f"potential_outcome_{a}"
+            if prob_col not in df.columns:
+                errors.append(f"Missing {prob_col}")
+            elif ((df[prob_col] < 0) | (df[prob_col] > 1)).any():
+                errors.append(f"{prob_col} out of [0,1] range")
+            if outcome_col not in df.columns:
+                errors.append(f"Missing {outcome_col}")
+            elif not df[outcome_col].isin([0, 1]).all():
+                errors.append(f"{outcome_col} must be binary")
 
         # Valid treatment IDs
         if not df["intervention"].isin([0, 1, 2, 3]).all():

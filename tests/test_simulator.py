@@ -102,6 +102,9 @@ class TestSimulator:
         df, _ = small_data
         for i in range(4):
             assert f"potential_outcome_{i}" in df.columns
+            assert f"potential_outcome_prob_{i}" in df.columns
+            assert df[f"potential_outcome_{i}"].isin([0, 1]).all()
+            assert df[f"potential_outcome_prob_{i}"].between(0, 1).all()
         assert "true_best_intervention" in df.columns
 
     def test_heterogeneous_treatment_effects(self, small_data):

@@ -172,14 +172,14 @@ def main():
         random_seed=mc_config.get("random_seed", 42),
     )
 
-    # Get true potential outcomes for MC
-    true_po = np.column_stack([
-        test_df[f"potential_outcome_{a}"].values.astype(float)
+    # Get simulator ground-truth recovery probabilities for MC.
+    potential_probs = np.column_stack([
+        test_df[f"potential_outcome_prob_{a}"].values.astype(float)
         for a in range(4)
     ])
 
     mc_results = mc_sim.compare_policies(
-        test_df, decision_table, true_po,
+        test_df, decision_table, potential_probs,
         action_costs=DEFAULT_COSTS,
         amount_noise_std=0.05,
     )
