@@ -147,3 +147,10 @@ def test_api_cors_does_not_trust_arbitrary_railway_subdomains(monkeypatch):
             },
         )
         assert "access-control-allow-origin" not in response.headers
+
+
+def test_health_routes_are_registered_in_openapi():
+    from backend.app.main import app
+    paths = set(app.openapi()["paths"])
+    assert "/api/health/live" in paths
+    assert "/api/health/ready" in paths
