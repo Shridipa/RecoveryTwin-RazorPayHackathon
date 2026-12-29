@@ -6,9 +6,11 @@ on:
       - "src/recoverytwin/causal/**"
       - "src/recoverytwin/data/eda.py"
       - "src/recoverytwin/data/validator.py"
+      - "src/recoverytwin/data/splitter.py"
       - "scripts/generate_dataset.py"
       - "scripts/train_causal_models.py"
       - "tests/test_phase2_causal_eda.py"
+      - "tests/test_splitter.py"
       - ".github/workflows/phase2-causal-eda.yml"
 jobs:
   causal-eda:
@@ -24,7 +26,7 @@ jobs:
       - name: Generate, validate, split and run EDA
         run: python scripts/generate_dataset.py
       - name: Run causal and EDA tests
-        run: pytest -q tests/test_phase2_causal_eda.py tests/test_causal.py
+        run: pytest -q tests/test_phase2_causal_eda.py tests/test_splitter.py tests/test_causal.py
       - name: Train and evaluate causal models
         run: python scripts/train_causal_models.py
       - name: Upload EDA and causal reports
