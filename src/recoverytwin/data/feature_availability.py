@@ -74,6 +74,10 @@ FEATURE_REGISTRY = [
     FeatureMeta("potential_outcome_1", "hidden", "post_outcome", False, True, False, "Potential outcome under retry"),
     FeatureMeta("potential_outcome_2", "hidden", "post_outcome", False, True, False, "Potential outcome under reminder"),
     FeatureMeta("potential_outcome_3", "hidden", "post_outcome", False, True, False, "Potential outcome under alt method"),
+    FeatureMeta("potential_outcome_prob_0", "hidden", "post_outcome", False, True, False, "Simulator probability under control"),
+    FeatureMeta("potential_outcome_prob_1", "hidden", "post_outcome", False, True, False, "Simulator probability under retry"),
+    FeatureMeta("potential_outcome_prob_2", "hidden", "post_outcome", False, True, False, "Simulator probability under reminder"),
+    FeatureMeta("potential_outcome_prob_3", "hidden", "post_outcome", False, True, False, "Simulator probability under alternative method"),
     FeatureMeta("true_best_intervention", "hidden", "post_outcome", False, True, False, "True best intervention"),
     FeatureMeta("propensity_0", "hidden", "post_treatment", True, True, False, "Propensity for control"),
     FeatureMeta("propensity_1", "hidden", "post_treatment", True, True, False, "Propensity for retry"),
@@ -88,6 +92,8 @@ def get_model_features(df: pd.DataFrame, include_treatment: bool = False) -> lis
     blocked = {f.feature_name for f in FEATURE_REGISTRY if not f.allowed_for_prediction}
     # Also block IDs
     blocked.update({"payment_id", "merchant_id", "customer_id", "timestamp"})
+    # Simulator potential outcomes and assignment propensities are evaluation truth, never predictors.
+    blocked.update(c for c in df.columns if c.startswith("potential_outcome") or c.startswith("propensity_"))
 
     features = [c for c in df.columns if c not in blocked]
 
