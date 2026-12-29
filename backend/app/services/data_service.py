@@ -259,6 +259,7 @@ class DataService:
     # ── Action distribution ──
 
     def get_action_distribution(self) -> Dict[str, Any]:
+        # Preview shares are emitted only when a recommendation field is actually present.
         if self._demo_mode:
             if self._test_data is None or "recommended_action_name" not in self._test_data.columns:
                 return {}
