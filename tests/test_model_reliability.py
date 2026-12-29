@@ -11,7 +11,8 @@ def make_frames():
     rng=np.random.default_rng(12); n=900; x=rng.normal(size=n)
     p=1/(1+np.exp(-(-.2+.8*x))); y=rng.binomial(1,p); arm=rng.integers(0,4,n)
     df=pd.DataFrame({"timestamp":pd.date_range("2024-01-01",periods=n,freq="D"),
-      "recovered":y,"intervention":arm,"amount":rng.uniform(100,5000,n),
+      "recovered":y,"intervention":arm,"merchant_id":rng.integers(0,40,n).astype(str),
+      "amount":rng.uniform(100,5000,n),
       "attempt_count":rng.integers(1,4,n),
       "failure_reason":rng.choice(["network","bank","limit"],n),
       "payment_method":rng.choice(["upi","card"],n),"bank":rng.choice(["A","B","C"],n),
@@ -46,6 +47,7 @@ def test_audit_and_temporal_guard():
     assert report["selected_model_by_validation"] in {"logistic_regression","random_forest"}
     assert not any(c.startswith("potential_outcome") or c.startswith("propensity_") for c in report["metadata"]["features"])
     assert report["metadata"]["bootstrap_replicates_completed"]==2
+    assert report["metadata"]["bootstrap_unit"]=="merchant_id_cluster"
     assert report["training_uncertainty"]["metrics"]["brier"]["percentile_95_ci"] is not None
     assert len(report["rolling_temporal_validation"])==3
     assert report["test_probability_reliability"]["n"]==len(test)
