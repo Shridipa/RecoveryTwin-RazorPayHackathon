@@ -127,7 +127,8 @@ class DataService:
                 )
             print("[DataService] Explicit DEMO_MODE enabled — using generated synthetic preview rows")
             self._demo_mode = True
-            self._test_data = _demo_payments()
+            if self._test_data is None:
+                self._test_data = _demo_payments()
         else:
             self._demo_mode = False
 
