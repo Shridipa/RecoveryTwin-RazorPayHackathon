@@ -38,3 +38,19 @@ def test_tlearner_encoder_is_stable_for_unseen_categories():
     a=model.predict_counterfactual(batch,1)
     b=model.predict_counterfactual(batch.sample(frac=1,random_state=9),1)
     assert np.isfinite(a).all() and np.allclose(np.sort(a),np.sort(b))
+
+def test_eda_writes_auditable_outputs_without_mutating_data(tmp_path):
+    from recoverytwin.data.eda import run_eda
+    d=toy()
+    before=d.copy(deep=True)
+    report=run_eda(d,output_dir=tmp_path)
+    assert report["dataset"]["rows"]==len(d)
+    assert "propensity_overlap" in report
+    assert (tmp_path/"eda_summary.json").exists()
+    assert (tmp_path/"eda_report.md").exists()
+    assert (tmp_path/"treatment_distribution.png").exists()
+    pd.testing.assert_frame_equal(d,before)
+
+def test_probability_ground_truth_is_explicitly_blocked_from_model_features():
+    from recoverytwin.data.validator import BLOCKED_FEATURES
+    assert all(f"potential_outcome_prob_{i}" in BLOCKED_FEATURES for i in range(4))
