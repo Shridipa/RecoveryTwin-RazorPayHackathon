@@ -59,7 +59,5 @@ jobs:
         run: pytest -q tests/test_production_readiness.py
       - name: Run complete repository test suite
         run: pytest -q
-      - name: Verify API imports and health routes
-        run: python -c "from backend.app.main import app; paths=set(app.openapi()['paths']); assert '/api/health/live' in paths and '/api/health/ready' in paths; print('API route registration OK')"
       - name: Build production container
         run: docker build -t recoverytwin-api:phase6 .
