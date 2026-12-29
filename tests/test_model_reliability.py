@@ -44,6 +44,7 @@ def test_audit_and_temporal_guard():
     train,val,test=make_frames()
     report=run_reliability_audit(train,val,test,bootstrap_replicates=2,seed=7)
     assert report["selected_model_by_validation"] in {"logistic_regression","random_forest"}
+    assert not any(c.startswith("potential_outcome") or c.startswith("propensity_") for c in report["metadata"]["features"])
     assert report["metadata"]["bootstrap_replicates_completed"]==2
     assert report["training_uncertainty"]["metrics"]["brier"]["percentile_95_ci"] is not None
     assert len(report["rolling_temporal_validation"])==3
