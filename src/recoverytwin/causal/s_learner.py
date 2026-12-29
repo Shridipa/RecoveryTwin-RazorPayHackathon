@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from typing import Dict, Any, List, Optional
 from lightgbm import LGBMClassifier
-from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import OrdinalEncoder
 
 
 class SLearner:
@@ -36,48 +36,38 @@ class SLearner:
     
     def _prepare_features(self, df: pd.DataFrame, include_treatment: bool = True,
                           fit_encoders: bool = False) -> pd.DataFrame:
-        """Prepare features from dataframe.
-        
-        When fit_encoders=True (during training), fit and store LabelEncoders.
-        When fit_encoders=False (during prediction), reuse stored encoders
-        to ensure consistent encoding across different input sizes.
-        """
+        """Use encoders fitted on training data; unseen categories map to -1."""
         from recoverytwin.data.validator import BLOCKED_FEATURES
-        
-        feature_cols = [c for c in df.columns 
-                       if c not in BLOCKED_FEATURES 
-                       and c not in ['payment_id', 'customer_id', 'merchant_id', 'timestamp']
-                       and not c.startswith('potential_outcome')
-                       and c != 'true_best_intervention']
-        
+        feature_cols = [c for c in df.columns if c not in BLOCKED_FEATURES
+                        and c not in ['payment_id', 'customer_id', 'merchant_id', 'timestamp']
+                        and not c.startswith('potential_outcome')
+                        and not c.startswith('propensity_')
+                        and c != 'true_best_intervention']
         X = df[feature_cols].copy()
-        
-        # Encode categoricals
-        categorical_cols = X.select_dtypes(include=['object', 'category']).columns
-        for col in categorical_cols:
-            if fit_encoders or not hasattr(self, 'label_encoders') or col not in self.label_encoders:
-                le = LabelEncoder()
-                le.fit(X[col].astype(str))
-                if not hasattr(self, 'label_encoders'):
-                    self.label_encoders = {}
-                self.label_encoders[col] = le
-            else:
-                le = self.label_encoders[col]
-            # Handle unseen categories by mapping to 0
-            known = set(le.classes_)
-            X[col] = X[col].astype(str).apply(lambda x: x if x in known else le.classes_[0])
-            X[col] = le.transform(X[col])
-        
-        X = X.apply(pd.to_numeric, errors='coerce').fillna(0)
-        
+        categorical = X.select_dtypes(include=['object', 'category', 'bool']).columns.tolist()
+        if fit_encoders:
+            self.categorical_columns = categorical
+            self.encoder = OrdinalEncoder(handle_unknown='use_encoded_value', unknown_value=-1)
+            if categorical:
+                X[categorical] = self.encoder.fit_transform(X[categorical].fillna('__MISSING__').astype(str))
+        elif getattr(self, 'categorical_columns', None):
+            for col in self.categorical_columns:
+                if col not in X:
+                    X[col] = '__MISSING__'
+            X[self.categorical_columns] = self.encoder.transform(
+                X[self.categorical_columns].fillna('__MISSING__').astype(str))
+        X = X.apply(pd.to_numeric, errors='coerce').replace([np.inf, -np.inf], np.nan)
+        if fit_encoders:
+            self.fill_values = X.median().fillna(0)
+        X = X.fillna(self.fill_values if hasattr(self, 'fill_values') else 0).fillna(0)
         if not include_treatment and 'intervention' in X.columns:
             X = X.drop('intervention', axis=1)
-        
         return X
-    
+
     def fit(self, df: pd.DataFrame, y_col: str = 'recovered') -> 'SLearner':
         """Fit the S-Learner."""
-        self.label_encoders = {}
+        self.categorical_columns = []
+        self.encoder = None
         X = self._prepare_features(df, include_treatment=True, fit_encoders=True)
         y = df[y_col].values
         
