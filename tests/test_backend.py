@@ -43,8 +43,9 @@ class TestHealth:
         r = client.get("/api/health")
         assert r.status_code == 200
         data = r.json()
-        assert data["status"] == "ready"
+        assert data["status"] == "healthy"
         assert data["ready"] is True
+        assert data["models_loaded"] is True
         assert data["data_mode"] == "demo"
         assert "RecoveryTwin" in data["service"]
 
@@ -82,6 +83,7 @@ class TestOverview:
     def test_actions(self, client):
         r = client.get("/api/actions")
         assert r.status_code == 200
+        assert abs(sum(r.json().values()) - 1.0) < 1e-9
 
 
 class TestPayments:
