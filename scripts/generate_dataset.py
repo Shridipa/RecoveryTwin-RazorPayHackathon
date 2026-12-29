@@ -60,7 +60,7 @@ def main():
     print_validation_summary(summary)
 
     # Step 4: Exploratory data analysis (runs even when validation finds issues)
-    print("\\n--- Step 4: Synthetic-data EDA ---")
+    print("\n--- Step 4: Synthetic-data EDA ---")
     eda_report = run_eda(df, train, val, test, output_dir="reports/eda")
     print(f"EDA report saved to reports/eda/eda_report.md")
     print(f"EDA summary saved to reports/eda/eda_summary.json")
