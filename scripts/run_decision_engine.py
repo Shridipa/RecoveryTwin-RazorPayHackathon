@@ -278,7 +278,7 @@ def main():
             name = ACTION_NAMES[a]
             prob = row[f"{name}_prob"]
             cate = row[f"{name}_cate"]
-            net = row[f"{name}_net_value"]
+            net = row[f"{name}_net_incremental"]
             tav = row[f"{name}_time_adjusted_value"]
             elig = row[f"{name}_eligible"]
             print(f"  {ACTION_LABELS[a]:<20}: prob={prob:.3f} CATE={cate:+.3f} "
@@ -399,7 +399,7 @@ def main():
         ("CATE calculated",
          all(f"{ACTION_NAMES[a]}_cate" in decision_table.columns for a in [1, 2, 3])),
         ("Financial values calculated",
-         all(f"{ACTION_NAMES[a]}_net_value" in decision_table.columns for a in [1, 2, 3])),
+         all(f"{ACTION_NAMES[a]}_net_incremental" in decision_table.columns for a in [1, 2, 3])),
         ("Policy constraints applied",
          "n_eligible_actions" in decision_table.columns),
         ("Control fallback works",
