@@ -28,7 +28,9 @@ def client():
 BLOCKED_FIELDS = {
     "recovered", "recovery_time_hours", "revenue_recovered",
     "intervention_cost", "potential_outcome_0", "potential_outcome_1",
-    "potential_outcome_2", "potential_outcome_3", "true_best_intervention",
+    "potential_outcome_2", "potential_outcome_3",
+    "potential_outcome_prob_0", "potential_outcome_prob_1",
+    "potential_outcome_prob_2", "potential_outcome_prob_3", "true_best_intervention",
     "propensity_0", "propensity_1", "propensity_2", "propensity_3",
 }
 
@@ -70,7 +72,7 @@ class TestOverview:
         policies = r.json()
         assert len(policies) >= 4
         names = [p["name"] for p in policies]
-        assert "Recoverytwin" in names
+        assert "Recovery Twin" in names
         assert "Do Nothing" in names
 
     def test_actions(self, client):

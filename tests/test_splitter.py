@@ -54,3 +54,17 @@ class TestSplitter:
     def test_total_rows_conserved(self, sample_df):
         train, val, test = temporal_split(sample_df)
         assert len(train) + len(val) + len(test) == len(sample_df)
+
+    def test_end_dates_include_the_entire_calendar_day(self):
+        boundary = pd.DataFrame({
+            "timestamp": pd.to_datetime([
+                "2024-08-31 00:00:00", "2024-08-31 23:59:59.999999",
+                "2024-09-01 00:00:00", "2024-10-31 23:59:59.999999",
+                "2024-11-01 00:00:00"
+            ], format="mixed"),
+            "payment_id": list("abcde")
+        })
+        train, val, test = temporal_split(boundary)
+        assert set(train.payment_id) == {"a", "b"}
+        assert set(val.payment_id) == {"c", "d"}
+        assert set(test.payment_id) == {"e"}

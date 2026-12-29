@@ -42,7 +42,7 @@ def main():
     # True ATE for reference
     print("True ATE (treatment - control):")
     for t in range(1, 4):
-        ate = test_df[f'potential_outcome_{t}'].mean() - test_df['potential_outcome_0'].mean()
+        ate = test_df[f'potential_outcome_prob_{t}'].mean() - test_df['potential_outcome_prob_0'].mean()
         print(f"  T={t}: {ate:.4f}")
     print()
     
@@ -177,7 +177,8 @@ def main():
     # PART 5: LEADERBOARD
     # ================================================================
     print("=" * 60)
-    print("PART 5: CAUSAL MODEL LEADERBOARD (Test Set)")
+    print("PART 5: VALIDATED BASELINE LEADERBOARD (Test Set)")
+    print("X-/R-Learner outputs remain exploratory and are excluded from model selection pending cross-fitting and multi-arm validation.")
     print("=" * 60)
     
     all_evals = {
@@ -193,7 +194,7 @@ def main():
     best_policy_val = -999
     best_model = None
     
-    for name, ev in all_evals.items():
+    for name, ev in {'s_learner': s_eval, 't_learner': t_eval}.items():
         # Average ATE error across treatments
         ate_errors = [ev['ate_evaluation'][f'treatment_{t}']['ate_error'] 
                       for t in range(1, 4) if f'treatment_{t}' in ev['ate_evaluation']]
@@ -255,8 +256,8 @@ def main():
         
         print(f"{'#' + str(i+1):<12} {amount:>8.0f} {true_best:>10}", end="")
         for t in range(1, 4):
-            true_tau = (row[f'potential_outcome_{t}'].iloc[0] - 
-                       row['potential_outcome_0'].iloc[0])
+            true_tau = (row[f'potential_outcome_prob_{t}'].iloc[0] - 
+                       row['potential_outcome_prob_0'].iloc[0])
             print(f" {true_tau:>10.4f}", end="")
         print()
     
@@ -312,8 +313,8 @@ def main():
         'val_size': len(val_df),
         'test_size': len(test_df),
         'true_ate': {
-            f'treatment_{t}': float(test_df[f'potential_outcome_{t}'].mean() - 
-                                    test_df['potential_outcome_0'].mean())
+            f'treatment_{t}': float(test_df[f'potential_outcome_prob_{t}'].mean() - 
+                                    test_df['potential_outcome_prob_0'].mean())
             for t in range(1, 4)
         },
         'models': {},
