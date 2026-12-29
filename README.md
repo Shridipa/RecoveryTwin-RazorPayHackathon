@@ -274,11 +274,11 @@ This audit compares Logistic Regression and Random Forest using the approved mod
 The report includes:
 - Expanding-window temporal validation using earlier data only.
 - Calibration metrics and reliability bins on the held-out test period.
-- Training-set row-bootstrap refits with percentile intervals for Brier, PR-AUC, and ECE.
+- 100 training-set cluster-bootstrap refits (merchant clusters, customer fallback) with percentile intervals for Brier, PR-AUC, and ECE.
 - Operational subgroup reliability (failure reason, payment method, bank, device, merchant category); small groups are suppressed.
 - Train/test feature drift (numeric and categorical PSI), unseen-category rates, and robust-z out-of-distribution screening.
 - A separate comparison against simulator-assigned potential-outcome probabilities when those synthetic truth columns are available.
 
 Reports are written to reports/phase10/model_reliability.md and reports/phase10/model_reliability.json.
 
-**Interpretation:** This is a synthetic-data reliability audit, not production evidence. The row bootstrap captures training-sample variability conditional on the simulator and fixed temporal test set; it does not capture simulator misspecification, future distribution shift, or deployment uncertainty. Operational subgroup summaries are not demographic fairness claims. PSI/OOD indicators are investigation signals, not automatic go/no-go gates.
+**Interpretation:** This is a synthetic-data reliability audit, not production evidence. The cluster bootstrap captures training-sample variability conditional on the simulator and fixed temporal test set; it does not capture simulator misspecification, future distribution shift, or deployment uncertainty. Operational subgroup summaries are not demographic fairness claims. PSI/OOD indicators are investigation signals, not automatic go/no-go gates.
